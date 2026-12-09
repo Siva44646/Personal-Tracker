@@ -36,7 +36,6 @@ export const FitnessTrackerView: React.FC = () => {
 
   const log = getOrCreateFitnessLog(state, selectedDate);
 
-  // 7-day consistency ending on selectedDate
   const weekDates: string[] = [];
   for (let i = 6; i >= 0; i -= 1) {
     weekDates.push(addDays(selectedDate, -i));
@@ -64,10 +63,10 @@ export const FitnessTrackerView: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="text-2xl font-bold tracking-tight text-white">
             Exercise &amp; Fitness Tracker
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-zinc-400">
             Build daily physical energy, stamina, and consistency · {formatDisplayDate(selectedDate)}
           </p>
         </div>
@@ -77,24 +76,24 @@ export const FitnessTrackerView: React.FC = () => {
             type="button"
             onClick={() => setSelectedDate(addDays(selectedDate, -1))}
             aria-label="Previous day"
-            className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 cursor-pointer"
+            className="p-2 rounded-xl border border-white/[0.12] bg-white/[0.04] text-white cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
           <div className="relative flex items-center">
-            <Calendar className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
+            <Calendar className="w-4 h-4 text-zinc-400 absolute left-3 pointer-events-none" />
             <input
               type="date"
               value={selectedDate}
               onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
-              className="pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm font-mono-num"
+              className="pl-9 pr-3 py-2 rounded-xl border border-white/[0.12] bg-[#0b0b0f] text-white text-sm font-mono-num"
             />
           </div>
           <button
             type="button"
             onClick={() => setSelectedDate(addDays(selectedDate, 1))}
             aria-label="Next day"
-            className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 cursor-pointer"
+            className="p-2 rounded-xl border border-white/[0.12] bg-white/[0.04] text-white cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -102,7 +101,7 @@ export const FitnessTrackerView: React.FC = () => {
             <button
               type="button"
               onClick={() => setSelectedDate(todayStr)}
-              className="px-3 py-2 rounded-xl text-xs font-medium bg-indigo-600 text-white cursor-pointer"
+              className="luxury-btn-white px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer"
             >
               Today
             </button>
@@ -110,23 +109,24 @@ export const FitnessTrackerView: React.FC = () => {
         </div>
       </div>
 
-      {/* KPI Row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <StatCard
+          staggerClass="luxury-stagger-1"
           label="Weekly Consistency"
           value={`${consistencyPct}%`}
           subtext={`${completedDays} / 7 days completed`}
           icon={<CheckCircle2 className="w-5 h-5" />}
-          accentClass="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+          accentClass="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
         />
         <StatCard
+          staggerClass="luxury-stagger-2"
           label="Active Minutes (7d)"
           value={`${totalMinutes}m`}
           subtext={`${Math.round((totalMinutes / 60) * 10) / 10} hours trained`}
           icon={<Clock className="w-5 h-5" />}
-          accentClass="bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
         />
         <StatCard
+          staggerClass="luxury-stagger-3"
           label="Selected Day Status"
           value={
             log.status === 'completed'
@@ -139,39 +139,37 @@ export const FitnessTrackerView: React.FC = () => {
           }
           subtext={`${log.workoutType} · ${log.durationMinutes} min`}
           icon={<Dumbbell className="w-5 h-5" />}
-          accentClass="bg-amber-500/10 text-amber-600 dark:text-amber-400"
+          accentClass="bg-amber-500/10 text-amber-400 border border-amber-500/20"
         />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Daily Fitness Form */}
         <Card className="lg:col-span-7 p-5 space-y-4">
-          <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+          <h2 className="text-base font-semibold text-white">
             Workout Log — {formatShortDate(selectedDate)}
           </h2>
 
-          {/* Status buttons */}
           <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-2">
+            <label className="block text-xs font-medium text-zinc-300 mb-2">
               Session Status
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {(
                 [
-                  { id: 'completed', label: 'Completed', style: 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' },
-                  { id: 'missed', label: 'Missed', style: 'border-rose-500 bg-rose-500/15 text-rose-700 dark:text-rose-300' },
-                  { id: 'rest', label: 'Rest Day', style: 'border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-300' },
-                  { id: 'pending', label: 'Pending', style: 'border-slate-400 bg-slate-200/60 dark:bg-slate-800 text-slate-700 dark:text-slate-200' },
+                  { id: 'completed', label: 'Completed', style: 'border-white bg-white text-black font-semibold' },
+                  { id: 'missed', label: 'Missed', style: 'border-rose-500/50 bg-rose-500/15 text-rose-300' },
+                  { id: 'rest', label: 'Rest Day', style: 'border-white/30 bg-white/[0.1] text-white' },
+                  { id: 'pending', label: 'Pending', style: 'border-white/25 bg-white/[0.08] text-zinc-200' },
                 ] as Array<{ id: FitnessStatus; label: string; style: string }>
               ).map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => updateFitnessLog(selectedDate, { status: opt.id })}
-                  className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                  className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer active:scale-[0.98] ${
                     log.status === opt.id
                       ? opt.style
-                      : 'border-slate-200 dark:border-slate-800 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                      : 'border-white/[0.1] text-zinc-400 hover:text-white hover:bg-white/[0.04]'
                   }`}
                 >
                   {opt.label}
@@ -182,7 +180,7 @@ export const FitnessTrackerView: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-zinc-300 mb-1">
                 Workout Type
               </label>
               <select
@@ -190,7 +188,7 @@ export const FitnessTrackerView: React.FC = () => {
                 onChange={(e) =>
                   updateFitnessLog(selectedDate, { workoutType: e.target.value })
                 }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                className="w-full px-3 py-2 rounded-xl border border-white/[0.12] bg-black text-white text-sm"
               >
                 {WORKOUT_TYPES.map((w) => (
                   <option key={w} value={w}>
@@ -201,7 +199,7 @@ export const FitnessTrackerView: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-zinc-300 mb-1">
                 Duration (minutes)
               </label>
               <input
@@ -214,12 +212,12 @@ export const FitnessTrackerView: React.FC = () => {
                     durationMinutes: Number(e.target.value) || 0,
                   })
                 }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono-num"
+                className="w-full px-3 py-2 rounded-xl border border-white/[0.12] bg-black text-white text-sm font-mono-num"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-zinc-300 mb-1">
                 Sets &amp; Repetitions (optional)
               </label>
               <input
@@ -229,12 +227,12 @@ export const FitnessTrackerView: React.FC = () => {
                 onChange={(e) =>
                   updateFitnessLog(selectedDate, { setsReps: e.target.value })
                 }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                className="w-full px-3 py-2 rounded-xl border border-white/[0.12] bg-black text-white text-sm"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-zinc-300 mb-1">
                 Body Weight (kg, optional)
               </label>
               <input
@@ -250,13 +248,13 @@ export const FitnessTrackerView: React.FC = () => {
                       e.target.value === '' ? null : Number(e.target.value),
                   })
                 }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono-num"
+                className="w-full px-3 py-2 rounded-xl border border-white/[0.12] bg-black text-white text-sm font-mono-num"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+            <label className="block text-xs font-medium text-zinc-300 mb-1">
               Notes (energy, soreness, personal records)
             </label>
             <textarea
@@ -264,28 +262,27 @@ export const FitnessTrackerView: React.FC = () => {
               placeholder="How did the session feel? Any mobility wins or soreness to note?"
               value={log.notes}
               onChange={(e) => updateFitnessLog(selectedDate, { notes: e.target.value })}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-white/[0.12] bg-black text-white text-sm"
             />
           </div>
         </Card>
 
-        {/* Weekly Consistency + Recent History */}
         <div className="lg:col-span-5 space-y-5">
           <Card className="p-5">
-            <h2 className="text-base font-semibold text-slate-900 dark:text-white flex items-center gap-2 mb-3">
-              <Activity className="w-4 h-4 text-emerald-500" />
+            <h2 className="text-base font-semibold text-white flex items-center gap-2 mb-3">
+              <Activity className="w-4 h-4 text-emerald-400" />
               <span>7-Day Workout Consistency</span>
             </h2>
             <div className="grid grid-cols-7 gap-2">
               {weekEntries.map((entry) => {
                 const badgeClass =
                   entry.status === 'completed'
-                    ? 'bg-emerald-500 text-white border-emerald-500'
+                    ? 'bg-white text-black border-white font-bold'
                     : entry.status === 'missed'
-                    ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30'
+                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
                     : entry.status === 'rest'
-                    ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700';
+                    ? 'bg-white/[0.1] text-white border-white/25'
+                    : 'bg-white/[0.03] text-zinc-500 border-white/[0.08]';
 
                 return (
                   <button
@@ -293,7 +290,7 @@ export const FitnessTrackerView: React.FC = () => {
                     type="button"
                     onClick={() => setSelectedDate(entry.date)}
                     className={`flex flex-col items-center p-2 rounded-xl border transition-all cursor-pointer ${
-                      entry.date === selectedDate ? 'ring-2 ring-indigo-500' : ''
+                      entry.date === selectedDate ? 'ring-2 ring-white/50' : ''
                     } ${badgeClass}`}
                   >
                     <span className="text-[10px] font-medium">
@@ -315,11 +312,11 @@ export const FitnessTrackerView: React.FC = () => {
           </Card>
 
           <Card className="p-5">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-3">
+            <h3 className="text-sm font-semibold text-white mb-3">
               Recent Workout History
             </h3>
             {recentLogs.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-zinc-400">
                 No workouts logged yet. Mark today&apos;s session to begin tracking consistency.
               </p>
             ) : (
@@ -329,13 +326,13 @@ export const FitnessTrackerView: React.FC = () => {
                     key={item.date}
                     type="button"
                     onClick={() => setSelectedDate(item.date)}
-                    className="w-full text-left p-2.5 rounded-xl border border-slate-200/70 dark:border-slate-800/70 hover:bg-slate-50 dark:hover:bg-slate-800/40 flex items-center justify-between gap-2 cursor-pointer"
+                    className="w-full text-left p-2.5 rounded-xl border border-white/[0.08] hover:bg-white/[0.04] flex items-center justify-between gap-2 cursor-pointer"
                   >
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                      <p className="text-xs font-semibold text-white truncate">
                         {formatShortDate(item.date)} · {item.workoutType}
                       </p>
-                      <p className="text-[11px] text-slate-500 truncate">
+                      <p className="text-[11px] text-zinc-400 truncate">
                         {item.durationMinutes} min
                         {item.setsReps ? ` · ${item.setsReps}` : ''}
                         {item.bodyWeight !== null ? ` · ${item.bodyWeight} kg` : ''}
@@ -344,10 +341,10 @@ export const FitnessTrackerView: React.FC = () => {
                     <span
                       className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md ${
                         item.status === 'completed'
-                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                          ? 'bg-white text-black'
                           : item.status === 'missed'
-                          ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                          ? 'bg-rose-500/15 text-rose-300'
+                          : 'bg-white/[0.08] text-zinc-300'
                       }`}
                     >
                       {item.status}

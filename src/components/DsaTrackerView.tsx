@@ -124,10 +124,10 @@ export const DsaTrackerView: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="text-2xl font-bold tracking-tight text-white">
             DSA Problem Tracker
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-zinc-400">
             Log every problem solved, track independence rate, and review topic performance
           </p>
         </div>
@@ -138,37 +138,39 @@ export const DsaTrackerView: React.FC = () => {
             if (showForm) resetForm();
             else setShowForm(true);
           }}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium cursor-pointer self-start"
+          className="luxury-btn-white inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold cursor-pointer self-start"
         >
           {showForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
           <span>{showForm ? 'Close Form' : 'Log Problem'}</span>
         </button>
       </div>
 
-      {/* KPI Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
+          staggerClass="luxury-stagger-1"
           label="Total Problems Solved"
           value={stats.totalSolved}
           subtext={`${stats.byDifficulty.Easy}E · ${stats.byDifficulty.Medium}M · ${stats.byDifficulty.Hard}H`}
           icon={<Code2 className="w-5 h-5" />}
-          accentClass="bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
         />
         <StatCard
+          staggerClass="luxury-stagger-2"
           label="Independent Solve Rate"
           value={`${stats.independentPercent}%`}
           subtext={`${stats.independentCount} solo · ${stats.hintsCount} with hints`}
           icon={<Sparkles className="w-5 h-5" />}
-          accentClass="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+          accentClass="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
         />
         <StatCard
+          staggerClass="luxury-stagger-3"
           label="Medium & Hard Solved"
           value={stats.byDifficulty.Medium + stats.byDifficulty.Hard}
           subtext={`${stats.byDifficulty.Medium} Medium · ${stats.byDifficulty.Hard} Hard`}
           icon={<Award className="w-5 h-5" />}
-          accentClass="bg-amber-500/10 text-amber-600 dark:text-amber-400"
+          accentClass="bg-amber-500/10 text-amber-400 border border-amber-500/20"
         />
         <StatCard
+          staggerClass="luxury-stagger-4"
           label="Topics Practiced"
           value={stats.byTopic.length}
           subtext={
@@ -177,19 +179,17 @@ export const DsaTrackerView: React.FC = () => {
               : 'No topics logged yet'
           }
           icon={<Code2 className="w-5 h-5" />}
-          accentClass="bg-sky-500/10 text-sky-600 dark:text-sky-400"
         />
       </div>
 
-      {/* Add/Edit Form */}
       {showForm && (
-        <Card className="p-5 border-indigo-500/40">
-          <h2 className="text-base font-semibold mb-4">
+        <Card className="p-5 border-white/25 luxury-enter">
+          <h2 className="text-base font-semibold text-white mb-4">
             {editingId ? 'Edit DSA Problem' : 'Add Solved DSA Problem'}
           </h2>
           <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
             <div className="sm:col-span-5">
-              <label className="block text-[11px] font-medium text-slate-500 mb-1">
+              <label className="block text-[11px] font-medium text-zinc-400 mb-1">
                 Problem Name
               </label>
               <input
@@ -198,18 +198,18 @@ export const DsaTrackerView: React.FC = () => {
                 placeholder="e.g., Two Sum / Longest Substring Without Repeating Characters"
                 value={form.name}
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                className="w-full px-3 py-2 rounded-xl border border-white/[0.12] bg-black text-white text-sm"
               />
             </div>
 
             <div className="sm:col-span-4">
-              <label className="block text-[11px] font-medium text-slate-500 mb-1">
+              <label className="block text-[11px] font-medium text-zinc-400 mb-1">
                 Topic
               </label>
               <select
                 value={form.topic}
                 onChange={(e) => setForm((f) => ({ ...f, topic: e.target.value }))}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                className="w-full px-3 py-2 rounded-xl border border-white/[0.12] bg-black text-white text-sm"
               >
                 {allUsedTopics.map((topic) => (
                   <option key={topic} value={topic}>
@@ -220,7 +220,7 @@ export const DsaTrackerView: React.FC = () => {
             </div>
 
             <div className="sm:col-span-3">
-              <label className="block text-[11px] font-medium text-slate-500 mb-1">
+              <label className="block text-[11px] font-medium text-zinc-400 mb-1">
                 Difficulty
               </label>
               <select
@@ -228,7 +228,7 @@ export const DsaTrackerView: React.FC = () => {
                 onChange={(e) =>
                   setForm((f) => ({ ...f, difficulty: e.target.value as DsaDifficulty }))
                 }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                className="w-full px-3 py-2 rounded-xl border border-white/[0.12] bg-black text-white text-sm"
               >
                 {DIFFICULTIES.map((d) => (
                   <option key={d} value={d}>
@@ -239,7 +239,7 @@ export const DsaTrackerView: React.FC = () => {
             </div>
 
             <div className="sm:col-span-5">
-              <label className="block text-[11px] font-medium text-slate-500 mb-1">
+              <label className="block text-[11px] font-medium text-zinc-400 mb-1">
                 Problem Link (optional)
               </label>
               <input
@@ -247,12 +247,12 @@ export const DsaTrackerView: React.FC = () => {
                 placeholder="https://leetcode.com/problems/..."
                 value={form.link}
                 onChange={(e) => setForm((f) => ({ ...f, link: e.target.value }))}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                className="w-full px-3 py-2 rounded-xl border border-white/[0.12] bg-black text-white text-sm"
               />
             </div>
 
             <div className="sm:col-span-4">
-              <label className="block text-[11px] font-medium text-slate-500 mb-1">
+              <label className="block text-[11px] font-medium text-zinc-400 mb-1">
                 Solve Status
               </label>
               <select
@@ -260,7 +260,7 @@ export const DsaTrackerView: React.FC = () => {
                 onChange={(e) =>
                   setForm((f) => ({ ...f, solveMode: e.target.value as DsaSolveMode }))
                 }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                className="w-full px-3 py-2 rounded-xl border border-white/[0.12] bg-black text-white text-sm"
               >
                 {SOLVE_MODES.map((m) => (
                   <option key={m} value={m}>
@@ -271,7 +271,7 @@ export const DsaTrackerView: React.FC = () => {
             </div>
 
             <div className="sm:col-span-3">
-              <label className="block text-[11px] font-medium text-slate-500 mb-1">
+              <label className="block text-[11px] font-medium text-zinc-400 mb-1">
                 Solving Date
               </label>
               <input
@@ -279,12 +279,12 @@ export const DsaTrackerView: React.FC = () => {
                 required
                 value={form.solvedDate}
                 onChange={(e) => setForm((f) => ({ ...f, solvedDate: e.target.value }))}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono-num"
+                className="w-full px-3 py-2 rounded-xl border border-white/[0.12] bg-black text-white text-sm font-mono-num"
               />
             </div>
 
             <div className="sm:col-span-12">
-              <label className="block text-[11px] font-medium text-slate-500 mb-1">
+              <label className="block text-[11px] font-medium text-zinc-400 mb-1">
                 Solution Notes (approach, pattern, time &amp; space complexity)
               </label>
               <textarea
@@ -292,7 +292,7 @@ export const DsaTrackerView: React.FC = () => {
                 placeholder="e.g., Used HashMap for O(n) lookup, O(n) space. Edge case: duplicate elements."
                 value={form.notes}
                 onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                className="w-full px-3 py-2 rounded-xl border border-white/[0.12] bg-black text-white text-sm"
               />
             </div>
 
@@ -300,13 +300,13 @@ export const DsaTrackerView: React.FC = () => {
               <button
                 type="button"
                 onClick={resetForm}
-                className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium cursor-pointer"
+                className="px-3.5 py-2 rounded-xl border border-white/[0.12] text-zinc-300 text-xs font-medium cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium cursor-pointer"
+                className="luxury-btn-white px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
               >
                 {editingId ? 'Update Problem' : 'Save Problem'}
               </button>
@@ -315,18 +315,17 @@ export const DsaTrackerView: React.FC = () => {
         </Card>
       )}
 
-      {/* Topic-wise Performance + Problem Log */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <Card className="lg:col-span-4 p-5 h-fit">
-          <h2 className="text-base font-semibold text-slate-900 dark:text-white mb-1">
+          <h2 className="text-base font-semibold text-white mb-1">
             Topic-Wise Performance
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+          <p className="text-xs text-zinc-400 mb-4">
             Volume and independent solve accuracy by pattern
           </p>
 
           {stats.byTopic.length === 0 ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-zinc-400">
               Log your first DSA problem to see topic-wise performance.
             </p>
           ) : (
@@ -336,16 +335,16 @@ export const DsaTrackerView: React.FC = () => {
                 return (
                   <div key={item.topic} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-800 dark:text-slate-200 truncate">
+                      <span className="font-medium text-zinc-200 truncate">
                         {item.topic}
                       </span>
-                      <span className="font-mono-num text-slate-500 dark:text-slate-400">
+                      <span className="font-mono-num text-zinc-400">
                         {item.total} ({indepPct}% solo)
                       </span>
                     </div>
                     <ProgressBar
                       percent={indepPct}
-                      colorClass="bg-indigo-500"
+                      colorClass="bg-white"
                       heightClass="h-1.5"
                     />
                   </div>
@@ -356,22 +355,21 @@ export const DsaTrackerView: React.FC = () => {
         </Card>
 
         <Card className="lg:col-span-8 p-5 space-y-4">
-          {/* Filters */}
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[180px]">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="Search problem or notes..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-white/[0.12] bg-black text-white text-xs"
               />
             </div>
             <select
               value={filterTopic}
               onChange={(e) => setFilterTopic(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+              className="px-3 py-1.5 rounded-xl border border-white/[0.12] bg-black text-white text-xs"
             >
               <option value="All">All Topics</option>
               {allUsedTopics.map((t) => (
@@ -385,7 +383,7 @@ export const DsaTrackerView: React.FC = () => {
               onChange={(e) =>
                 setFilterDifficulty(e.target.value as 'All' | DsaDifficulty)
               }
-              className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+              className="px-3 py-1.5 rounded-xl border border-white/[0.12] bg-black text-white text-xs"
             >
               <option value="All">All Difficulties</option>
               {DIFFICULTIES.map((d) => (
@@ -399,7 +397,7 @@ export const DsaTrackerView: React.FC = () => {
               onChange={(e) =>
                 setFilterMode(e.target.value as 'All' | DsaSolveMode)
               }
-              className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+              className="px-3 py-1.5 rounded-xl border border-white/[0.12] bg-black text-white text-xs"
             >
               <option value="All">All Solve Modes</option>
               {SOLVE_MODES.map((m) => (
@@ -410,59 +408,56 @@ export const DsaTrackerView: React.FC = () => {
             </select>
           </div>
 
-          {/* Problem List */}
           {filtered.length === 0 ? (
-            <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+            <div className="py-10 text-center text-sm text-zinc-400">
               {state.dsaProblems.length === 0
                 ? 'No DSA problems logged yet. Click "Log Problem" to add your first solved problem.'
                 : 'No problems match the current filters.'}
             </div>
           ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+            <div className="divide-y divide-white/[0.06]">
               {filtered.map((p) => {
                 const diffBadge =
                   p.difficulty === 'Easy'
-                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
                     : p.difficulty === 'Medium'
-                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                    : 'bg-rose-500/15 text-rose-700 dark:text-rose-300';
+                    ? 'bg-amber-500/15 text-amber-300 border border-amber-500/25'
+                    : 'bg-rose-500/15 text-rose-300 border border-rose-500/25';
 
                 return (
                   <div key={p.id} className="py-3.5 flex flex-col gap-2">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                            {p.name}
-                          </h3>
+                          <h3 className="text-sm font-semibold text-white">{p.name}</h3>
                           {p.link && (
                             <a
                               href={p.link}
                               target="_blank"
                               rel="noreferrer"
-                              className="text-indigo-500 hover:text-indigo-600 inline-flex items-center gap-0.5 text-xs"
+                              className="text-zinc-300 hover:text-white inline-flex items-center gap-0.5 text-xs"
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
                             </a>
                           )}
                         </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
                           <span className={`px-2 py-0.5 rounded-md font-medium ${diffBadge}`}>
                             {p.difficulty}
                           </span>
-                          <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                          <span className="px-2 py-0.5 rounded-md bg-white/[0.06] text-zinc-200">
                             {p.topic}
                           </span>
                           <span
                             className={`px-2 py-0.5 rounded-md font-medium ${
                               p.solveMode === 'Independent'
-                                ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300'
-                                : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                                ? 'bg-white text-black font-semibold'
+                                : 'bg-white/[0.06] text-zinc-300'
                             }`}
                           >
                             {p.solveMode}
                           </span>
-                          <span className="font-mono-num text-slate-400">
+                          <span className="font-mono-num text-zinc-500">
                             {formatShortDate(p.solvedDate)}
                           </span>
                         </div>
@@ -473,7 +468,7 @@ export const DsaTrackerView: React.FC = () => {
                           type="button"
                           onClick={() => startEdit(p)}
                           aria-label="Edit problem"
-                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-indigo-500 cursor-pointer"
+                          className="p-1.5 rounded-lg border border-white/[0.1] text-zinc-400 hover:text-white cursor-pointer"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
@@ -481,7 +476,7 @@ export const DsaTrackerView: React.FC = () => {
                           type="button"
                           onClick={() => deleteDsaProblem(p.id)}
                           aria-label="Delete problem"
-                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-rose-500 cursor-pointer"
+                          className="p-1.5 rounded-lg border border-white/[0.1] text-zinc-400 hover:text-rose-400 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -489,7 +484,7 @@ export const DsaTrackerView: React.FC = () => {
                     </div>
 
                     {p.notes && (
-                      <p className="text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/50 rounded-lg px-3 py-2">
+                      <p className="text-xs text-zinc-300 bg-white/[0.04] border border-white/[0.06] rounded-lg px-3 py-2">
                         {p.notes}
                       </p>
                     )}

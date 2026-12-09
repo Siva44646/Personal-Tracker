@@ -33,13 +33,8 @@ import {
 import { Card, ProgressBar, StatCard } from './ui/Cards';
 
 export const DashboardView: React.FC = () => {
-  const {
-    state,
-    todayStr,
-    setSelectedDate,
-    setActiveTab,
-    toggleTaskQuick,
-  } = useTracker();
+  const { state, todayStr, setSelectedDate, setActiveTab, toggleTaskQuick } =
+    useTracker();
 
   const journey = getJourneyDayInfo(
     state.settings.startDate,
@@ -77,14 +72,14 @@ export const DashboardView: React.FC = () => {
       {/* Header / Welcome */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-            <Calendar className="w-3.5 h-3.5" />
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-white/[0.06] text-white border border-white/[0.12]">
+            <Calendar className="w-3.5 h-3.5 text-white" />
             <span>{journeyDayHeadline}</span>
           </div>
-          <h1 className="mt-2.5 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="mt-3 text-2xl sm:text-3xl font-bold tracking-tight text-white">
             Welcome back, {state.settings.userName || 'Developer'}
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-zinc-400">
             {formatDisplayDate(todayStr)}
           </p>
         </div>
@@ -94,7 +89,7 @@ export const DashboardView: React.FC = () => {
             <button
               type="button"
               onClick={() => openDateInChecklist(state.settings.startDate)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border border-white/[0.14] bg-white/[0.04] text-zinc-200 hover:bg-white/[0.09] hover:text-white transition-all cursor-pointer active:scale-[0.98]"
             >
               <span>Preview Day 1 ({formatShortDate(state.settings.startDate)})</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -103,7 +98,7 @@ export const DashboardView: React.FC = () => {
           <button
             type="button"
             onClick={() => openDateInChecklist(todayStr)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shadow-indigo-600/20 transition-colors cursor-pointer"
+            className="luxury-btn-white inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold cursor-pointer"
           >
             <span>Open Today&apos;s Checklist</span>
             <ArrowRight className="w-4 h-4" />
@@ -112,14 +107,14 @@ export const DashboardView: React.FC = () => {
       </div>
 
       {/* Minimal Motivational Banner */}
-      <Card className="p-4 sm:px-5 bg-gradient-to-r from-indigo-500/5 via-sky-500/5 to-emerald-500/5 dark:from-indigo-500/10 dark:via-slate-900 dark:to-emerald-500/10">
+      <Card className="p-4 sm:px-5 border-white/[0.1]">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 text-sm text-slate-700 dark:text-slate-200">
-            <Sparkles className="w-4 h-4 text-indigo-500 shrink-0" />
+          <div className="flex items-center gap-2.5 text-sm text-zinc-200">
+            <Sparkles className="w-4 h-4 text-white shrink-0" />
             <span className="font-medium">{motivation}</span>
           </div>
           {activePhase && (
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400 shrink-0">
+            <span className="text-xs font-medium text-zinc-400 shrink-0">
               {activePhase.name}: {activePhase.title} (Days {activePhase.startDay}–{activePhase.endDay})
             </span>
           )}
@@ -129,27 +124,31 @@ export const DashboardView: React.FC = () => {
       {/* Primary KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard
+          staggerClass="luxury-stagger-1"
           label="Today's Completion"
           value={`${todayStats.completionPercent}%`}
           subtext={`${todayStats.completedCount} / ${todayStats.totalCount} tasks · ${formatDuration(todayStats.focusedStudyMinutes)} studied`}
           icon={<CheckCircle2 className="w-5 h-5" />}
-          accentClass="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+          accentClass="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
         />
         <StatCard
+          staggerClass="luxury-stagger-2"
           label={`Overall ${journey.targetDays}-Day Progress`}
           value={`${overall.overallPercent}%`}
           subtext={`${overall.totalCompletedTasks} / ${overall.totalPlannedTasks} journey tasks`}
           icon={<Target className="w-5 h-5" />}
-          accentClass="bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
+          accentClass="bg-white/[0.08] text-white border border-white/[0.12]"
         />
         <StatCard
+          staggerClass="luxury-stagger-3"
           label="Current Streak"
           value={`${streaks.currentStreak}d`}
           subtext={`Longest: ${streaks.longestStreak} day${streaks.longestStreak === 1 ? '' : 's'} (≥${state.settings.streakThresholdPercent}%)`}
           icon={<Flame className="w-5 h-5" />}
-          accentClass="bg-amber-500/10 text-amber-600 dark:text-amber-400"
+          accentClass="bg-amber-500/10 text-amber-400 border border-amber-500/20"
         />
         <StatCard
+          staggerClass="luxury-stagger-4"
           label="Days Remaining"
           value={journey.daysRemaining}
           subtext={
@@ -158,28 +157,27 @@ export const DashboardView: React.FC = () => {
               : `Ends ${formatShortDate(journey.endDate)}`
           }
           icon={<Clock className="w-5 h-5" />}
-          accentClass="bg-sky-500/10 text-sky-600 dark:text-sky-400"
+          accentClass="bg-white/[0.08] text-zinc-200 border border-white/[0.12]"
         />
       </div>
 
       {/* Charts Row: Weekly Progress + Subject-Wise Progress */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Weekly Progress Chart */}
         <Card className="lg:col-span-7 p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2 mb-5">
             <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-indigo-500" />
+              <h2 className="text-base font-semibold text-white flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-white" />
                 <span>7-Day Execution Trend</span>
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-zinc-400 mt-0.5">
                 Daily checklist completion % across the past 7 days
               </p>
             </div>
             <button
               type="button"
               onClick={() => setActiveTab('reports')}
-              className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+              className="text-xs font-medium text-white/90 hover:text-white underline underline-offset-4 cursor-pointer"
             >
               Weekly Report →
             </button>
@@ -197,19 +195,19 @@ export const DashboardView: React.FC = () => {
                   title={`${formatShortDate(point.date)}: ${point.completionPercent}% (${point.completedCount}/${point.totalCount} tasks)`}
                   className="group flex flex-col items-center h-full justify-end gap-1.5 cursor-pointer"
                 >
-                  <span className="text-[11px] font-mono-num font-medium text-slate-500 dark:text-slate-400 group-hover:text-indigo-500 transition-colors">
+                  <span className="text-[11px] font-mono-num font-medium text-zinc-400 group-hover:text-white transition-colors">
                     {point.completionPercent}%
                   </span>
-                  <div className="w-full max-w-[38px] flex-1 bg-slate-100 dark:bg-slate-800/80 rounded-lg overflow-hidden flex items-end p-0.5">
+                  <div className="w-full max-w-[38px] flex-1 bg-white/[0.05] border border-white/[0.06] rounded-lg overflow-hidden flex items-end p-0.5">
                     <div
-                      className={`w-full rounded-md transition-all duration-500 ${
+                      className={`w-full rounded-md transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                         point.completionPercent >= 80
-                          ? 'bg-emerald-500'
+                          ? 'bg-emerald-400'
                           : point.completionPercent >= 40
-                          ? 'bg-indigo-500'
+                          ? 'bg-white'
                           : point.completionPercent > 0
-                          ? 'bg-amber-500'
-                          : 'bg-slate-300/60 dark:bg-slate-700/50'
+                          ? 'bg-zinc-400'
+                          : 'bg-white/[0.08]'
                       }`}
                       style={{ height: `${barHeight}%` }}
                     />
@@ -217,14 +215,12 @@ export const DashboardView: React.FC = () => {
                   <div className="text-center">
                     <p
                       className={`text-[11px] font-medium ${
-                        isToday
-                          ? 'text-indigo-600 dark:text-indigo-400 font-semibold'
-                          : 'text-slate-500 dark:text-slate-400'
+                        isToday ? 'text-white font-semibold' : 'text-zinc-500'
                       }`}
                     >
                       {formatWeekdayShort(point.date)}
                     </p>
-                    <p className="text-[10px] text-slate-400 dark:text-slate-500 font-mono-num">
+                    <p className="text-[10px] text-zinc-500 font-mono-num">
                       {formatShortDate(point.date)}
                     </p>
                   </div>
@@ -234,21 +230,20 @@ export const DashboardView: React.FC = () => {
           </div>
         </Card>
 
-        {/* Subject-wise Progress Chart */}
         <Card className="lg:col-span-5 p-5">
           <div className="flex items-center justify-between gap-2 mb-4">
             <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+              <h2 className="text-base font-semibold text-white">
                 Subject-Wise Progress
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-zinc-400 mt-0.5">
                 Calculated from Learning Tracker topics
               </p>
             </div>
             <button
               type="button"
               onClick={() => setActiveTab('learning')}
-              className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+              className="text-xs font-medium text-white/90 hover:text-white underline underline-offset-4 cursor-pointer"
             >
               Update Topics →
             </button>
@@ -258,14 +253,10 @@ export const DashboardView: React.FC = () => {
             {subjectProgress.map((sub) => (
               <div key={sub.id} className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-slate-700 dark:text-slate-200">
-                    {sub.name}
-                  </span>
-                  <span className="font-mono-num text-slate-500 dark:text-slate-400">
+                  <span className="font-medium text-zinc-200">{sub.name}</span>
+                  <span className="font-mono-num text-zinc-400">
                     {sub.completedTopics}/{sub.totalTopics} ·{' '}
-                    <strong className="text-slate-800 dark:text-slate-100">
-                      {sub.percent}%
-                    </strong>
+                    <strong className="text-white">{sub.percent}%</strong>
                   </span>
                 </div>
                 <ProgressBar percent={sub.percent} colorHex={sub.color} heightClass="h-2" />
@@ -273,22 +264,22 @@ export const DashboardView: React.FC = () => {
             ))}
           </div>
 
-          <div className="mt-5 pt-4 border-t border-slate-200/70 dark:border-slate-800/70 grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/50 p-2.5">
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">DSA Solved</p>
-              <p className="text-base font-semibold font-mono-num mt-0.5">
+          <div className="mt-5 pt-4 border-t border-white/[0.08] grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-xl bg-white/[0.03] border border-white/[0.06] p-2.5">
+              <p className="text-[11px] text-zinc-400">DSA Solved</p>
+              <p className="text-base font-semibold font-mono-num text-white mt-0.5">
                 {dsaStats.totalSolved}
               </p>
             </div>
-            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/50 p-2.5">
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Applications</p>
-              <p className="text-base font-semibold font-mono-num mt-0.5">
+            <div className="rounded-xl bg-white/[0.03] border border-white/[0.06] p-2.5">
+              <p className="text-[11px] text-zinc-400">Applications</p>
+              <p className="text-base font-semibold font-mono-num text-white mt-0.5">
                 {state.jobApplications.length}
               </p>
             </div>
-            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/50 p-2.5">
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Study Hours</p>
-              <p className="text-base font-semibold font-mono-num mt-0.5">
+            <div className="rounded-xl bg-white/[0.03] border border-white/[0.06] p-2.5">
+              <p className="text-[11px] text-zinc-400">Study Hours</p>
+              <p className="text-base font-semibold font-mono-num text-white mt-0.5">
                 {Math.round((overall.totalFocusedMinutes / 60) * 10) / 10}h
               </p>
             </div>
@@ -300,35 +291,31 @@ export const DashboardView: React.FC = () => {
       <Card className="p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
           <div>
-            <h2 className="text-base font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-              <Trophy className="w-4 h-4 text-amber-500" />
+            <h2 className="text-base font-semibold text-white flex items-center gap-2">
+              <Trophy className="w-4 h-4 text-white" />
               <span>{journey.targetDays}-Day Roadmap Phases</span>
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Visual timeline with current journey position highlighted · Editable in Learning Tracker or Settings
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Visual timeline with current journey position highlighted · Editable in Learning Tracker
             </p>
           </div>
-          <span className="text-xs font-mono-num text-slate-500 dark:text-slate-400">
+          <span className="text-xs font-mono-num text-zinc-400">
             {journey.isBeforeStart
               ? `Day 0 / ${journey.targetDays}`
               : `Day ${journey.currentDay} / ${journey.targetDays}`}
           </span>
         </div>
 
-        {/* Continuous Progress Bar with Day Marker */}
         <div className="mb-5">
-          <div className="relative h-3 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-indigo-500 via-sky-500 to-emerald-500 rounded-full transition-all duration-500"
-              style={{
-                width: `${
-                  journey.targetDays > 0
-                    ? Math.min(100, Math.round((journey.currentDay / journey.targetDays) * 100))
-                    : 0
-                }%`,
-              }}
-            />
-          </div>
+          <ProgressBar
+            percent={
+              journey.targetDays > 0
+                ? Math.min(100, Math.round((journey.currentDay / journey.targetDays) * 100))
+                : 0
+            }
+            colorClass="bg-white"
+            heightClass="h-2.5"
+          />
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -341,35 +328,35 @@ export const DashboardView: React.FC = () => {
             return (
               <div
                 key={phase.id}
-                className={`rounded-xl border p-4 transition-all ${
+                className={`rounded-xl border p-4 transition-all duration-300 ${
                   isCurrent
-                    ? 'border-indigo-500/70 bg-indigo-500/5 dark:bg-indigo-500/10 ring-1 ring-indigo-500/30'
+                    ? 'border-white/35 bg-white/[0.05] luxury-active-ring'
                     : isPast
-                    ? 'border-emerald-500/40 bg-emerald-500/5'
-                    : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30'
+                    ? 'border-emerald-500/35 bg-emerald-500/[0.04]'
+                    : 'border-white/[0.08] bg-white/[0.02]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-white">
                     {phase.name}
                   </span>
-                  <span className="text-[11px] font-mono-num px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                  <span className="text-[11px] font-mono-num px-2.5 py-0.5 rounded-full bg-white text-black font-semibold">
                     Days {phase.startDay}–{phase.endDay}
                   </span>
                 </div>
-                <h3 className="mt-1.5 font-semibold text-sm text-slate-900 dark:text-white">
+                <h3 className="mt-2 font-semibold text-sm text-white">
                   {phase.title}
                 </h3>
-                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                <p className="mt-1 text-xs text-zinc-400 leading-relaxed">
                   {phase.description}
                 </p>
                 {isCurrent && (
-                  <p className="mt-2.5 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
+                  <p className="mt-2.5 text-[11px] font-semibold text-white">
                     ● Active Phase (Day {journey.currentDay})
                   </p>
                 )}
                 {isPast && (
-                  <p className="mt-2.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                  <p className="mt-2.5 text-[11px] font-semibold text-emerald-400">
                     ✓ Phase Window Passed
                   </p>
                 )}
@@ -383,24 +370,22 @@ export const DashboardView: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <Card className="lg:col-span-7 p-5">
           <div className="flex items-center justify-between gap-2 mb-3">
-            <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-              Up Next Today
-            </h2>
+            <h2 className="text-base font-semibold text-white">Up Next Today</h2>
             <button
               type="button"
               onClick={() => openDateInChecklist(todayStr)}
-              className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+              className="text-xs font-medium text-white/90 hover:text-white underline underline-offset-4 cursor-pointer"
             >
               Full Schedule ({todayStats.totalCount}) →
             </button>
           </div>
 
           {nextPendingTasks.length === 0 ? (
-            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-4 text-sm text-emerald-700 dark:text-emerald-300">
+            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 p-4 text-sm text-emerald-300">
               All scheduled tasks for today have been addressed! Complete your Daily Review to wrap up.
             </div>
           ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+            <div className="divide-y divide-white/[0.06]">
               {nextPendingTasks.map((task) => (
                 <div
                   key={task.id}
@@ -412,18 +397,18 @@ export const DashboardView: React.FC = () => {
                       checked={task.status === 'completed'}
                       onChange={() => toggleTaskQuick(todayStr, task.id)}
                       aria-label={`Mark ${task.title} complete`}
-                      className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                      className="h-4 w-4 rounded border-white/30 bg-black accent-white cursor-pointer"
                     />
                     <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-800 dark:text-slate-100 truncate">
+                      <p className="text-sm font-medium text-white truncate">
                         {task.title}
                       </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 font-mono-num">
+                      <p className="text-xs text-zinc-400 font-mono-num">
                         {formatTime12h(task.time)} · {formatDuration(task.durationMinutes)}
                       </p>
                     </div>
                   </div>
-                  <span className="shrink-0 text-[11px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                  <span className="shrink-0 text-[11px] px-2.5 py-0.5 rounded-md bg-white/[0.06] border border-white/[0.08] text-zinc-200">
                     {task.category}
                   </span>
                 </div>
@@ -434,19 +419,19 @@ export const DashboardView: React.FC = () => {
 
         <Card className="lg:col-span-5 p-5">
           <div className="flex items-center justify-between gap-2 mb-3">
-            <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+            <h2 className="text-base font-semibold text-white">
               Daily Non-Negotiables
             </h2>
             <button
               type="button"
               onClick={() => setActiveTab('settings')}
-              className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+              className="text-xs font-medium text-white/90 hover:text-white underline underline-offset-4 cursor-pointer"
             >
               Edit in Settings
             </button>
           </div>
           {state.settings.dailyPriorities.length === 0 ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-zinc-400">
               No daily priorities configured. Add them in Settings.
             </p>
           ) : (
@@ -454,9 +439,9 @@ export const DashboardView: React.FC = () => {
               {state.settings.dailyPriorities.map((prio, idx) => (
                 <li
                   key={`${prio}-${idx}`}
-                  className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-200"
+                  className="flex items-start gap-2.5 text-sm text-zinc-200"
                 >
-                  <span className="mt-1 h-2 w-2 rounded-full bg-indigo-500 shrink-0" />
+                  <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-white shrink-0" />
                   <span>{prio}</span>
                 </li>
               ))}

@@ -14,28 +14,36 @@ import { TrackerProvider, useTracker } from './context/TrackerContext';
 const ActivePage: React.FC = () => {
   const { activeTab } = useTracker();
 
-  switch (activeTab) {
-    case 'dashboard':
-      return <DashboardView />;
-    case 'checklist':
-      return <ChecklistView />;
-    case 'learning':
-      return <LearningTrackerView />;
-    case 'dsa':
-      return <DsaTrackerView />;
-    case 'english':
-      return <EnglishTrackerView />;
-    case 'fitness':
-      return <FitnessTrackerView />;
-    case 'jobs':
-      return <JobsTrackerView />;
-    case 'reports':
-      return <WeeklyReportView />;
-    case 'settings':
-      return <SettingsView />;
-    default:
-      return <DashboardView />;
-  }
+  const renderTab = () => {
+    switch (activeTab) {
+      case 'dashboard':
+        return <DashboardView />;
+      case 'checklist':
+        return <ChecklistView />;
+      case 'learning':
+        return <LearningTrackerView />;
+      case 'dsa':
+        return <DsaTrackerView />;
+      case 'english':
+        return <EnglishTrackerView />;
+      case 'fitness':
+        return <FitnessTrackerView />;
+      case 'jobs':
+        return <JobsTrackerView />;
+      case 'reports':
+        return <WeeklyReportView />;
+      case 'settings':
+        return <SettingsView />;
+      default:
+        return <DashboardView />;
+    }
+  };
+
+  return (
+    <div key={activeTab} className="luxury-enter">
+      {renderTab()}
+    </div>
+  );
 };
 
 export function App() {

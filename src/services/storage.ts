@@ -24,6 +24,7 @@ export function sanitizeAndMigrateState(raw: unknown): AppState {
     settings: {
       ...fallback.settings,
       ...(parsed.settings ?? {}),
+      theme: 'dark',
       targetDays:
         parsed.settings && typeof parsed.settings.targetDays === 'number' && parsed.settings.targetDays >= 1
           ? Math.floor(parsed.settings.targetDays)

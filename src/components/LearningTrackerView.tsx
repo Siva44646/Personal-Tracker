@@ -48,11 +48,10 @@ export const LearningTrackerView: React.FC = () => {
   const [showAddSubject, setShowAddSubject] = useState(false);
   const [newSubject, setNewSubject] = useState({
     name: '',
-    color: '#8b5cf6',
+    color: '#ffffff',
     description: '',
   });
 
-  // Phase editor state
   const [editingPhaseId, setEditingPhaseId] = useState<string | null>(null);
   const [showAddPhase, setShowAddPhase] = useState(false);
   const [newPhase, setNewPhase] = useState({
@@ -114,7 +113,7 @@ export const LearningTrackerView: React.FC = () => {
       color: newSubject.color,
       description: newSubject.description.trim() || 'Custom learning track',
     });
-    setNewSubject({ name: '', color: '#8b5cf6', description: '' });
+    setNewSubject({ name: '', color: '#ffffff', description: '' });
     setShowAddSubject(false);
   };
 
@@ -148,22 +147,22 @@ export const LearningTrackerView: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="text-2xl font-bold tracking-tight text-white">
             Learning Tracker &amp; Roadmap
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-zinc-400">
             Track topic mastery across core IT subjects and customize your {journey.targetDays}-day phases
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl p-1 bg-slate-200/70 dark:bg-slate-800/80 self-start">
+        <div className="inline-flex rounded-xl p-1 bg-white/[0.05] border border-white/[0.08] self-start">
           <button
             type="button"
             onClick={() => setViewMode('subjects')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-medium cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-medium cursor-pointer transition-all ${
               viewMode === 'subjects'
-                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-400'
+                ? 'bg-white text-black font-semibold shadow-sm'
+                : 'text-zinc-400 hover:text-white'
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
@@ -172,10 +171,10 @@ export const LearningTrackerView: React.FC = () => {
           <button
             type="button"
             onClick={() => setViewMode('roadmap')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-medium cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-medium cursor-pointer transition-all ${
               viewMode === 'roadmap'
-                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-400'
+                ? 'bg-white text-black font-semibold shadow-sm'
+                : 'text-zinc-400 hover:text-white'
             }`}
           >
             <Layers className="w-3.5 h-3.5" />
@@ -188,18 +187,18 @@ export const LearningTrackerView: React.FC = () => {
       <Card className="p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-2.5">
           <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-zinc-400">
               Overall Syllabus Mastery
             </p>
-            <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5 font-mono-num">
+            <p className="text-sm text-zinc-300 mt-0.5 font-mono-num">
               {completedTopicsAll} completed · {inProgressAll} in progress · {totalTopicsAll} total topics
             </p>
           </div>
-          <span className="text-2xl font-bold font-mono-num text-indigo-600 dark:text-indigo-400">
+          <span className="text-2xl font-bold font-mono-num text-white">
             {overallLearningPercent}%
           </span>
         </div>
-        <ProgressBar percent={overallLearningPercent} heightClass="h-2.5" />
+        <ProgressBar percent={overallLearningPercent} colorClass="bg-white" heightClass="h-2.5" />
       </Card>
 
       {viewMode === 'subjects' ? (
@@ -213,10 +212,10 @@ export const LearningTrackerView: React.FC = () => {
                   key={sub.id}
                   type="button"
                   onClick={() => setSelectedSubjectId(sub.id)}
-                  className={`text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
+                  className={`text-left p-3.5 rounded-2xl border transition-all duration-200 cursor-pointer active:scale-[0.98] ${
                     active
-                      ? 'border-indigo-500 bg-white dark:bg-slate-900 ring-2 ring-indigo-500/20 shadow-xs'
-                      : 'border-slate-200/80 dark:border-slate-800/80 bg-white/60 dark:bg-slate-900/50 hover:bg-white dark:hover:bg-slate-900'
+                      ? 'bg-white text-black border-white shadow-[0_0_24px_rgba(255,255,255,0.14)]'
+                      : 'border-white/[0.08] bg-[#070709] text-white hover:border-white/25'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1.5">
@@ -224,14 +223,26 @@ export const LearningTrackerView: React.FC = () => {
                       className="h-2.5 w-2.5 rounded-full shrink-0"
                       style={{ backgroundColor: sub.color }}
                     />
-                    <span className="text-xs font-mono-num font-semibold text-slate-700 dark:text-slate-200">
+                    <span
+                      className={`text-xs font-mono-num font-semibold ${
+                        active ? 'text-black' : 'text-zinc-200'
+                      }`}
+                    >
                       {sub.percent}%
                     </span>
                   </div>
-                  <p className="mt-2 text-sm font-semibold text-slate-900 dark:text-white truncate">
+                  <p
+                    className={`mt-2 text-sm font-semibold truncate ${
+                      active ? 'text-black' : 'text-white'
+                    }`}
+                  >
                     {sub.name}
                   </p>
-                  <p className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400">
+                  <p
+                    className={`text-[11px] font-mono-num ${
+                      active ? 'text-zinc-700' : 'text-zinc-400'
+                    }`}
+                  >
                     {sub.completedTopics}/{sub.totalTopics} done
                   </p>
                 </button>
@@ -241,7 +252,7 @@ export const LearningTrackerView: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowAddSubject((v) => !v)}
-              className="flex flex-col items-center justify-center p-3.5 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:border-indigo-500 hover:text-indigo-500 transition-colors cursor-pointer"
+              className="flex flex-col items-center justify-center p-3.5 rounded-2xl border border-dashed border-white/20 text-zinc-400 hover:border-white/50 hover:text-white transition-colors cursor-pointer"
             >
               <Plus className="w-5 h-5" />
               <span className="mt-1 text-xs font-medium">New Subject</span>
@@ -249,13 +260,13 @@ export const LearningTrackerView: React.FC = () => {
           </div>
 
           {showAddSubject && (
-            <Card className="p-4 border-indigo-500/40">
+            <Card className="p-4 border-white/25 luxury-enter">
               <form
                 onSubmit={handleAddSubject}
                 className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
               >
                 <div className="sm:col-span-4">
-                  <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                  <label className="block text-[11px] font-medium text-zinc-400 mb-1">
                     Subject Name
                   </label>
                   <input
@@ -266,11 +277,11 @@ export const LearningTrackerView: React.FC = () => {
                     onChange={(e) =>
                       setNewSubject((s) => ({ ...s, name: e.target.value }))
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-white/[0.12] bg-black text-white text-sm"
                   />
                 </div>
                 <div className="sm:col-span-5">
-                  <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                  <label className="block text-[11px] font-medium text-zinc-400 mb-1">
                     Description
                   </label>
                   <input
@@ -280,11 +291,11 @@ export const LearningTrackerView: React.FC = () => {
                     onChange={(e) =>
                       setNewSubject((s) => ({ ...s, description: e.target.value }))
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-white/[0.12] bg-black text-white text-sm"
                   />
                 </div>
                 <div className="sm:col-span-1">
-                  <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                  <label className="block text-[11px] font-medium text-zinc-400 mb-1">
                     Color
                   </label>
                   <input
@@ -293,20 +304,20 @@ export const LearningTrackerView: React.FC = () => {
                     onChange={(e) =>
                       setNewSubject((s) => ({ ...s, color: e.target.value }))
                     }
-                    className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer"
+                    className="w-full h-9 rounded-lg border border-white/[0.12] bg-black cursor-pointer"
                   />
                 </div>
                 <div className="sm:col-span-2 flex gap-2">
                   <button
                     type="submit"
-                    className="flex-1 py-2 rounded-lg bg-indigo-600 text-white text-xs font-medium cursor-pointer"
+                    className="luxury-btn-white flex-1 py-2 rounded-lg text-xs font-semibold cursor-pointer"
                   >
                     Create
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowAddSubject(false)}
-                    className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs cursor-pointer"
+                    className="px-2.5 py-2 rounded-lg border border-white/[0.12] text-zinc-400 hover:text-white text-xs cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -325,28 +336,27 @@ export const LearningTrackerView: React.FC = () => {
                       className="h-3.5 w-3.5 rounded-full"
                       style={{ backgroundColor: activeSubject.color }}
                     />
-                    <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                    <h2 className="text-lg font-bold text-white">
                       {activeSubject.name}
                     </h2>
-                    <span className="text-xs font-mono-num px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                    <span className="text-xs font-mono-num px-2.5 py-0.5 rounded-full bg-white text-black font-semibold">
                       {activeProgress.percent}% complete
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  <p className="mt-1 text-xs text-zinc-400">
                     {activeSubject.description}
                   </p>
                 </div>
 
-                {/* Filters */}
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       placeholder="Filter topics..."
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                      className="pl-8 pr-3 py-1.5 rounded-xl border border-white/[0.12] bg-black text-white text-xs"
                     />
                   </div>
                   <select
@@ -354,7 +364,7 @@ export const LearningTrackerView: React.FC = () => {
                     onChange={(e) =>
                       setStatusFilter(e.target.value as 'All' | TopicStatus)
                     }
-                    className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                    className="px-3 py-1.5 rounded-xl border border-white/[0.12] bg-black text-white text-xs"
                   >
                     <option value="All">All Statuses</option>
                     {TOPIC_STATUSES.map((st) => (
@@ -372,19 +382,18 @@ export const LearningTrackerView: React.FC = () => {
                 heightClass="h-2"
               />
 
-              {/* Add Custom Topic */}
               <form onSubmit={handleAddTopic} className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
                   placeholder={`Add a custom ${activeSubject.name} topic...`}
                   value={newTopicTitle}
                   onChange={(e) => setNewTopicTitle(e.target.value)}
-                  className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                  className="flex-1 px-3.5 py-2 rounded-xl border border-white/[0.12] bg-black text-white text-sm"
                 />
                 <select
                   value={newTopicPhaseId}
                   onChange={(e) => setNewTopicPhaseId(e.target.value)}
-                  className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  className="px-3 py-2 rounded-xl border border-white/[0.12] bg-black text-white text-xs"
                 >
                   <option value="">Any Phase</option>
                   {state.phases.map((ph) => (
@@ -395,17 +404,16 @@ export const LearningTrackerView: React.FC = () => {
                 </select>
                 <button
                   type="submit"
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium cursor-pointer"
+                  className="luxury-btn-white inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add Topic</span>
                 </button>
               </form>
 
-              {/* Topic List */}
-              <div className="divide-y divide-slate-100 dark:divide-slate-800/80 border border-slate-200/70 dark:border-slate-800/70 rounded-xl overflow-hidden">
+              <div className="divide-y divide-white/[0.06] border border-white/[0.08] rounded-xl overflow-hidden">
                 {filteredTopics.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-slate-500">
+                  <div className="p-6 text-center text-xs text-zinc-400">
                     No topics match the current filter.
                   </div>
                 ) : (
@@ -413,15 +421,15 @@ export const LearningTrackerView: React.FC = () => {
                     const isEditing = editingTopicId === topic.id;
                     const showNotes = expandedTopicNoteId === topic.id;
                     return (
-                      <div key={topic.id} className="p-3.5 sm:px-4">
+                      <div key={topic.id} className="p-3.5 sm:px-4 hover:bg-white/[0.02] transition-colors">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
                             {topic.status === 'Completed' ? (
-                              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                             ) : topic.status === 'In Progress' ? (
-                              <Clock3 className="w-4 h-4 text-amber-500 shrink-0" />
+                              <Clock3 className="w-4 h-4 text-amber-400 shrink-0" />
                             ) : (
-                              <Circle className="w-4 h-4 text-slate-400 shrink-0" />
+                              <Circle className="w-4 h-4 text-zinc-500 shrink-0" />
                             )}
 
                             {isEditing ? (
@@ -430,7 +438,7 @@ export const LearningTrackerView: React.FC = () => {
                                   type="text"
                                   value={editingTopicTitle}
                                   onChange={(e) => setEditingTopicTitle(e.target.value)}
-                                  className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                                  className="px-2.5 py-1 rounded-lg border border-white/25 bg-black text-white text-sm"
                                 />
                                 <button
                                   type="button"
@@ -442,7 +450,7 @@ export const LearningTrackerView: React.FC = () => {
                                     }
                                     setEditingTopicId(null);
                                   }}
-                                  className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs cursor-pointer"
+                                  className="luxury-btn-white px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer"
                                 >
                                   Save
                                 </button>
@@ -452,14 +460,14 @@ export const LearningTrackerView: React.FC = () => {
                                 <p
                                   className={`text-sm font-medium ${
                                     topic.status === 'Completed'
-                                      ? 'text-slate-500 dark:text-slate-400 line-through'
-                                      : 'text-slate-900 dark:text-slate-100'
+                                      ? 'text-zinc-500 line-through'
+                                      : 'text-white'
                                   }`}
                                 >
                                   {topic.title}
                                 </p>
                                 {topic.notes && !showNotes && (
-                                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-md">
+                                  <p className="text-[11px] text-zinc-400 truncate max-w-md">
                                     {topic.notes}
                                   </p>
                                 )}
@@ -468,15 +476,15 @@ export const LearningTrackerView: React.FC = () => {
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2 pl-7 sm:pl-0">
-                            <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-50 dark:bg-slate-950/60">
+                            <div className="inline-flex rounded-lg border border-white/[0.1] p-0.5 bg-black/80">
                               {TOPIC_STATUSES.map((st) => {
                                 const active = topic.status === st;
                                 const style =
                                   st === 'Completed'
-                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                                    ? 'bg-white text-black border-white font-semibold'
                                     : st === 'In Progress'
-                                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
-                                    : 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700';
+                                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                                    : 'bg-white/[0.1] text-white border-white/20';
                                 return (
                                   <button
                                     key={st}
@@ -487,7 +495,7 @@ export const LearningTrackerView: React.FC = () => {
                                     className={`px-2.5 py-1 rounded-md text-[11px] font-medium cursor-pointer transition-all ${
                                       active
                                         ? `${style} border`
-                                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                                        : 'text-zinc-400 hover:text-white'
                                     }`}
                                   >
                                     {st}
@@ -501,7 +509,7 @@ export const LearningTrackerView: React.FC = () => {
                               onClick={() =>
                                 setExpandedTopicNoteId(showNotes ? null : topic.id)
                               }
-                              className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 hover:text-indigo-500 cursor-pointer"
+                              className="px-2 py-1 rounded-lg border border-white/[0.1] text-[11px] text-zinc-400 hover:text-white cursor-pointer"
                             >
                               Notes
                             </button>
@@ -512,7 +520,7 @@ export const LearningTrackerView: React.FC = () => {
                                 setEditingTopicTitle(topic.title);
                               }}
                               aria-label="Edit topic"
-                              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-indigo-500 cursor-pointer"
+                              className="p-1.5 rounded-lg border border-white/[0.1] text-zinc-400 hover:text-white cursor-pointer"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
@@ -520,7 +528,7 @@ export const LearningTrackerView: React.FC = () => {
                               type="button"
                               onClick={() => deleteTopic(activeSubject.id, topic.id)}
                               aria-label="Delete topic"
-                              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-rose-500 cursor-pointer"
+                              className="p-1.5 rounded-lg border border-white/[0.1] text-zinc-400 hover:text-rose-400 cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -538,7 +546,7 @@ export const LearningTrackerView: React.FC = () => {
                                   notes: e.target.value,
                                 })
                               }
-                              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                              className="w-full px-3 py-1.5 rounded-lg border border-white/[0.12] bg-black text-white text-xs"
                             />
                           </div>
                         )}
@@ -551,16 +559,15 @@ export const LearningTrackerView: React.FC = () => {
           )}
         </>
       ) : (
-        /* Dynamic Phases & Roadmap Editor */
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-slate-600 dark:text-slate-300">
+            <p className="text-sm text-zinc-300">
               Modify phase ranges, titles, and goals dynamically. Changing phases never deletes your historical logs.
             </p>
             <button
               type="button"
               onClick={() => setShowAddPhase((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-medium cursor-pointer"
+              className="luxury-btn-white inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Phase</span>
@@ -568,10 +575,10 @@ export const LearningTrackerView: React.FC = () => {
           </div>
 
           {showAddPhase && (
-            <Card className="p-5 border-indigo-500/40">
+            <Card className="p-5 border-white/25 luxury-enter">
               <form onSubmit={handleAddPhase} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                  <label className="block text-[11px] font-medium text-zinc-400 mb-1">
                     Label
                   </label>
                   <input
@@ -579,11 +586,11 @@ export const LearningTrackerView: React.FC = () => {
                     required
                     value={newPhase.name}
                     onChange={(e) => setNewPhase((p) => ({ ...p, name: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-white/[0.12] bg-black text-white text-sm"
                   />
                 </div>
                 <div className="sm:col-span-5">
-                  <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                  <label className="block text-[11px] font-medium text-zinc-400 mb-1">
                     Title
                   </label>
                   <input
@@ -592,11 +599,11 @@ export const LearningTrackerView: React.FC = () => {
                     placeholder="e.g., System Design & Interviews"
                     value={newPhase.title}
                     onChange={(e) => setNewPhase((p) => ({ ...p, title: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-white/[0.12] bg-black text-white text-sm"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                  <label className="block text-[11px] font-medium text-zinc-400 mb-1">
                     Start Day
                   </label>
                   <input
@@ -606,11 +613,11 @@ export const LearningTrackerView: React.FC = () => {
                     onChange={(e) =>
                       setNewPhase((p) => ({ ...p, startDay: Number(e.target.value) }))
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-white/[0.12] bg-black text-white text-sm"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                  <label className="block text-[11px] font-medium text-zinc-400 mb-1">
                     End Day
                   </label>
                   <input
@@ -620,11 +627,11 @@ export const LearningTrackerView: React.FC = () => {
                     onChange={(e) =>
                       setNewPhase((p) => ({ ...p, endDay: Number(e.target.value) }))
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-white/[0.12] bg-black text-white text-sm"
                   />
                 </div>
                 <div className="sm:col-span-12">
-                  <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                  <label className="block text-[11px] font-medium text-zinc-400 mb-1">
                     Description
                   </label>
                   <input
@@ -633,11 +640,11 @@ export const LearningTrackerView: React.FC = () => {
                     onChange={(e) =>
                       setNewPhase((p) => ({ ...p, description: e.target.value }))
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-white/[0.12] bg-black text-white text-sm"
                   />
                 </div>
                 <div className="sm:col-span-12">
-                  <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                  <label className="block text-[11px] font-medium text-zinc-400 mb-1">
                     Goals (one per line)
                   </label>
                   <textarea
@@ -646,20 +653,20 @@ export const LearningTrackerView: React.FC = () => {
                     onChange={(e) =>
                       setNewPhase((p) => ({ ...p, goalsText: e.target.value }))
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-white/[0.12] bg-black text-white text-sm"
                   />
                 </div>
                 <div className="sm:col-span-12 flex justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setShowAddPhase(false)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg border border-white/[0.12] text-zinc-300 text-xs cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-medium cursor-pointer"
+                    className="luxury-btn-white px-4 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
                   >
                     Save Phase
                   </button>
@@ -679,15 +686,13 @@ export const LearningTrackerView: React.FC = () => {
               return (
                 <Card
                   key={phase.id}
-                  className={`p-5 ${
-                    isCurrent ? 'border-indigo-500/60 ring-1 ring-indigo-500/20' : ''
-                  }`}
+                  className={`p-5 ${isCurrent ? 'border-white/35 luxury-active-ring' : ''}`}
                 >
                   {isEditing ? (
                     <div className="space-y-3">
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                         <div className="sm:col-span-3">
-                          <label className="block text-[11px] text-slate-500 mb-1">
+                          <label className="block text-[11px] text-zinc-400 mb-1">
                             Phase Label
                           </label>
                           <input
@@ -696,11 +701,11 @@ export const LearningTrackerView: React.FC = () => {
                             onChange={(e) =>
                               updatePhase(phase.id, { name: e.target.value })
                             }
-                            className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                            className="w-full px-3 py-1.5 rounded-lg border border-white/[0.12] bg-black text-white text-sm"
                           />
                         </div>
                         <div className="sm:col-span-5">
-                          <label className="block text-[11px] text-slate-500 mb-1">
+                          <label className="block text-[11px] text-zinc-400 mb-1">
                             Title
                           </label>
                           <input
@@ -709,11 +714,11 @@ export const LearningTrackerView: React.FC = () => {
                             onChange={(e) =>
                               updatePhase(phase.id, { title: e.target.value })
                             }
-                            className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                            className="w-full px-3 py-1.5 rounded-lg border border-white/[0.12] bg-black text-white text-sm"
                           />
                         </div>
                         <div className="sm:col-span-2">
-                          <label className="block text-[11px] text-slate-500 mb-1">
+                          <label className="block text-[11px] text-zinc-400 mb-1">
                             Start Day
                           </label>
                           <input
@@ -723,11 +728,11 @@ export const LearningTrackerView: React.FC = () => {
                             onChange={(e) =>
                               updatePhase(phase.id, { startDay: Number(e.target.value) })
                             }
-                            className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono-num"
+                            className="w-full px-3 py-1.5 rounded-lg border border-white/[0.12] bg-black text-white text-sm font-mono-num"
                           />
                         </div>
                         <div className="sm:col-span-2">
-                          <label className="block text-[11px] text-slate-500 mb-1">
+                          <label className="block text-[11px] text-zinc-400 mb-1">
                             End Day
                           </label>
                           <input
@@ -737,12 +742,12 @@ export const LearningTrackerView: React.FC = () => {
                             onChange={(e) =>
                               updatePhase(phase.id, { endDay: Number(e.target.value) })
                             }
-                            className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono-num"
+                            className="w-full px-3 py-1.5 rounded-lg border border-white/[0.12] bg-black text-white text-sm font-mono-num"
                           />
                         </div>
                       </div>
                       <div>
-                        <label className="block text-[11px] text-slate-500 mb-1">
+                        <label className="block text-[11px] text-zinc-400 mb-1">
                           Description
                         </label>
                         <input
@@ -751,11 +756,11 @@ export const LearningTrackerView: React.FC = () => {
                           onChange={(e) =>
                             updatePhase(phase.id, { description: e.target.value })
                           }
-                          className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                          className="w-full px-3 py-1.5 rounded-lg border border-white/[0.12] bg-black text-white text-sm"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] text-slate-500 mb-1">
+                        <label className="block text-[11px] text-zinc-400 mb-1">
                           Goals (one per line)
                         </label>
                         <textarea
@@ -766,14 +771,14 @@ export const LearningTrackerView: React.FC = () => {
                               goals: e.target.value.split('\n'),
                             })
                           }
-                          className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                          className="w-full px-3 py-1.5 rounded-lg border border-white/[0.12] bg-black text-white text-sm"
                         />
                       </div>
                       <div className="flex justify-end">
                         <button
                           type="button"
                           onClick={() => setEditingPhaseId(null)}
-                          className="px-4 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-medium cursor-pointer"
+                          className="luxury-btn-white px-4 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
                         >
                           Done Editing
                         </button>
@@ -783,22 +788,22 @@ export const LearningTrackerView: React.FC = () => {
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                          <span className="text-xs font-semibold uppercase tracking-wider text-white">
                             {phase.name}
                           </span>
-                          <span className="text-xs font-mono-num px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800">
+                          <span className="text-xs font-mono-num px-2.5 py-0.5 rounded-full bg-white text-black font-semibold">
                             Days {phase.startDay}–{phase.endDay}
                           </span>
                           {isCurrent && (
-                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white/[0.12] text-white border border-white/20">
                               Active Now
                             </span>
                           )}
                         </div>
-                        <h3 className="mt-1 text-base font-bold text-slate-900 dark:text-white">
+                        <h3 className="mt-1.5 text-base font-bold text-white">
                           {phase.title}
                         </h3>
-                        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                        <p className="mt-1 text-sm text-zinc-300">
                           {phase.description}
                         </p>
                         {phase.goals.filter(Boolean).length > 0 && (
@@ -806,9 +811,9 @@ export const LearningTrackerView: React.FC = () => {
                             {phase.goals.filter(Boolean).map((goal, idx) => (
                               <li
                                 key={`${goal}-${idx}`}
-                                className="text-xs text-slate-600 dark:text-slate-400 flex items-center gap-2"
+                                className="text-xs text-zinc-400 flex items-center gap-2"
                               >
-                                <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 shrink-0" />
+                                <span className="h-1.5 w-1.5 rounded-full bg-white shrink-0" />
                                 <span>{goal}</span>
                               </li>
                             ))}
@@ -819,7 +824,7 @@ export const LearningTrackerView: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setEditingPhaseId(phase.id)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-white/[0.12] text-xs font-medium text-zinc-200 hover:bg-white/[0.08] cursor-pointer"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                           <span>Edit</span>
@@ -829,7 +834,7 @@ export const LearningTrackerView: React.FC = () => {
                             type="button"
                             onClick={() => deletePhase(phase.id)}
                             aria-label="Delete phase"
-                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-500 cursor-pointer"
+                            className="p-1.5 rounded-lg border border-white/[0.12] text-zinc-400 hover:text-rose-400 cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>

@@ -35,9 +35,8 @@ interface TrackerContextValue {
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
 
-  // Settings & theme
+  // Settings
   updateSettings: (patch: Partial<TrackerSettings>) => void;
-  toggleTheme: () => void;
 
   // Daily Checklist & Review
   ensureLogForDate: (date: string) => void;
@@ -125,15 +124,10 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     defaultStorageAdapter.save(state);
   }, [state]);
 
-  // Apply light/dark theme class on <html>
+  // Lock obsidian dark theme permanently
   useEffect(() => {
-    const root = document.documentElement;
-    if (state.settings.theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
-  }, [state.settings.theme]);
+    document.documentElement.classList.add('dark');
+  }, []);
 
   const updateSettings = useCallback((patch: Partial<TrackerSettings>) => {
     setState((prev) => ({
@@ -141,16 +135,7 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({ child
       settings: {
         ...prev.settings,
         ...patch,
-      },
-    }));
-  }, []);
-
-  const toggleTheme = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        theme: prev.settings.theme === 'dark' ? 'light' : 'dark',
+        theme: 'dark',
       },
     }));
   }, []);
@@ -680,7 +665,6 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({ child
       activeTab,
       setActiveTab,
       updateSettings,
-      toggleTheme,
       ensureLogForDate,
       setTaskStatus,
       toggleTaskQuick,
@@ -720,7 +704,6 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({ child
       selectedDate,
       activeTab,
       updateSettings,
-      toggleTheme,
       ensureLogForDate,
       setTaskStatus,
       toggleTaskQuick,
