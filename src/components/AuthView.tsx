@@ -114,7 +114,7 @@ export const AuthView: React.FC = () => {
             A90
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-white">
-            AI Dev 90 · Cloud Sync
+            Cloud Sync
           </h1>
           <p className="text-xs text-zinc-400">
             One account, one database — synchronized across mobile, tablet, and laptop

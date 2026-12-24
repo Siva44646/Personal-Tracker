@@ -58,8 +58,7 @@ export const WelcomeSplash: React.FC<{ onFinish: () => void }> = ({
 
         <div className="space-y-2">
           <p className="luxury-welcome-sub text-[11px] font-semibold uppercase tracking-[0.28em] text-zinc-400">
-            AI Dev 90 · Day {sequential.currentLearningDay} of{' '}
-            {state.settings.targetDays}
+            Day {sequential.currentLearningDay} of {state.settings.targetDays}
           </p>
           <h1 className="luxury-welcome-title text-3xl sm:text-5xl font-bold tracking-tight text-white">
             Welcome, <span className="text-zinc-200">{displayUsername}</span>

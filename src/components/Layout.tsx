@@ -144,17 +144,12 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 border-r border-white/[0.08] bg-[#050507]/95 backdrop-blur-xl z-30">
-        <div className="p-5 border-b border-white/[0.07] flex items-center justify-between">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-white text-black text-xs font-bold tracking-tight shadow-[0_0_20px_rgba(255,255,255,0.18)]">
-                A90
-              </span>
-              <span className="font-semibold text-base tracking-tight text-white">
-                AI Dev 90
-              </span>
-            </div>
-            <p className="mt-1.5 text-[11px] font-medium text-zinc-400">
+        <div className="p-5 border-b border-white/[0.07] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-black text-xs font-bold tracking-tight shadow-[0_0_20px_rgba(255,255,255,0.18)]">
+              A90
+            </span>
+            <p className="text-xs font-medium text-zinc-300 truncate">
               {dayBadgeText}
             </p>
           </div>
@@ -228,14 +223,9 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-black text-xs font-bold shadow-[0_0_16px_rgba(255,255,255,0.18)]">
             A90
           </span>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-white leading-tight truncate">
-              AI Dev 90
-            </p>
-            <p className="text-[11px] text-zinc-400 leading-tight truncate">
-              {dayBadgeText}
-            </p>
-          </div>
+          <p className="text-xs font-medium text-zinc-300 leading-tight truncate">
+            {dayBadgeText}
+          </p>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <SyncStatusBadge />
