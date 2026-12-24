@@ -1,9 +1,16 @@
 import {
+  AlertTriangle,
   ArrowRight,
+  BookOpen,
+  Briefcase,
   Calendar,
+  Check,
   CheckCircle2,
   Clock,
+  ExternalLink,
+  Flag,
   Flame,
+  FolderGit2,
   Sparkles,
   Target,
   TrendingUp,
@@ -11,30 +18,39 @@ import {
 } from 'lucide-react';
 import React from 'react';
 import { useTracker } from '../context/TrackerContext';
+import { HABIT_DEFINITIONS, TARGET_ROLES } from '../data/defaults';
 import {
   formatDisplayDate,
   formatDuration,
   formatShortDate,
-  formatTime12h,
   formatWeekdayShort,
   getJourneyDayInfo,
 } from '../utils/date';
 import {
-  calculateDsaStats,
   calculateJourneyProgress,
+  calculatePhaseProgress,
+  calculateProjectsSummary,
   calculateStreaks,
-  calculateSubjectProgress,
   getActivePhaseForDay,
+  getCombinedDayProgress,
   getDailyMotivation,
-  getDayTaskStats,
-  getOrCreateDailyLog,
+  getOrCreateDayCurriculum,
+  getOrCreateHabitLog,
+  getRoadmapDayForDate,
   getWeeklyChartSeries,
 } from '../utils/trackerEngine';
 import { Card, ProgressBar, StatCard } from './ui/Cards';
 
 export const DashboardView: React.FC = () => {
-  const { state, todayStr, setSelectedDate, setActiveTab, toggleTaskQuick } =
-    useTracker();
+  const {
+    state,
+    todayStr,
+    setSelectedDate,
+    setActiveTab,
+    toggleSubtopic,
+    togglePracticalTask,
+    toggleHabit,
+  } = useTracker();
 
   const journey = getJourneyDayInfo(
     state.settings.startDate,
@@ -42,18 +58,21 @@ export const DashboardView: React.FC = () => {
     todayStr
   );
 
-  const todayLog = getOrCreateDailyLog(state, todayStr);
-  const todayStats = getDayTaskStats(todayLog.tasks);
-  const overall = calculateJourneyProgress(state);
-  const streaks = calculateStreaks(state, todayStr);
-  const subjectProgress = calculateSubjectProgress(state.subjects);
-  const weeklySeries = getWeeklyChartSeries(state, todayStr, 7);
-  const dsaStats = calculateDsaStats(state.dsaProblems);
-  const activePhase = getActivePhaseForDay(state.phases, journey.currentDay || 1);
-  const motivation = getDailyMotivation(todayStr, todayStats.completionPercent);
+  const todayProgress = getCombinedDayProgress(state, todayStr, todayStr);
+  const { dayNumber, roadmapDay } = getRoadmapDayForDate(state, todayStr);
+  const todayCurriculum = getOrCreateDayCurriculum(state, todayStr);
+  const todayHabits = getOrCreateHabitLog(state, todayStr);
 
-  const nextPendingTasks = todayLog.tasks
-    .filter((t) => t.status === 'pending')
+  const overall = calculateJourneyProgress(state, todayStr);
+  const phaseProgress = calculatePhaseProgress(state, todayStr);
+  const projectsSummary = calculateProjectsSummary(state.projects);
+  const streaks = calculateStreaks(state, todayStr);
+  const weeklySeries = getWeeklyChartSeries(state, todayStr, 7);
+  const activePhase = getActivePhaseForDay(state.phases, journey.currentDay || 1);
+  const motivation = getDailyMotivation(todayStr, todayProgress.completionPercent);
+
+  const upcomingMilestones = state.roadmapDays
+    .filter((d) => d.milestone && d.dayNumber >= Math.max(1, journey.currentDay))
     .slice(0, 4);
 
   const journeyDayHeadline = journey.isBeforeStart
@@ -62,7 +81,7 @@ export const DashboardView: React.FC = () => {
     ? `Journey Completed · Day ${journey.targetDays} of ${journey.targetDays}`
     : `Day ${journey.currentDay} of ${journey.targetDays}`;
 
-  const openDateInChecklist = (dateStr: string) => {
+  const openDateInExecution = (dateStr: string) => {
     setSelectedDate(dateStr);
     setActiveTab('checklist');
   };
@@ -72,15 +91,22 @@ export const DashboardView: React.FC = () => {
       {/* Header / Welcome */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-white/[0.06] text-white border border-white/[0.12]">
-            <Calendar className="w-3.5 h-3.5 text-white" />
-            <span>{journeyDayHeadline}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-white/[0.06] text-white border border-white/[0.12]">
+              <Calendar className="w-3.5 h-3.5 text-white" />
+              <span>{journeyDayHeadline}</span>
+            </span>
+            {activePhase && (
+              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-white text-black">
+                {activePhase.name}: {activePhase.title}
+              </span>
+            )}
           </div>
           <h1 className="mt-3 text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            Welcome back, {state.settings.userName || 'Developer'}
+            AI Application Developer Command Center
           </h1>
           <p className="mt-1 text-sm text-zinc-400">
-            {formatDisplayDate(todayStr)}
+            {formatDisplayDate(todayStr)} · Target Roles: {TARGET_ROLES.slice(0, 3).join(' · ')}
           </p>
         </div>
 
@@ -88,8 +114,8 @@ export const DashboardView: React.FC = () => {
           {journey.isBeforeStart && (
             <button
               type="button"
-              onClick={() => openDateInChecklist(state.settings.startDate)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border border-white/[0.14] bg-white/[0.04] text-zinc-200 hover:bg-white/[0.09] hover:text-white transition-all cursor-pointer active:scale-[0.98]"
+              onClick={() => openDateInExecution(state.settings.startDate)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border border-white/[0.14] bg-white/[0.04] text-zinc-200 hover:bg-white/[0.09] hover:text-white transition-all cursor-pointer"
             >
               <span>Preview Day 1 ({formatShortDate(state.settings.startDate)})</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -97,10 +123,10 @@ export const DashboardView: React.FC = () => {
           )}
           <button
             type="button"
-            onClick={() => openDateInChecklist(todayStr)}
+            onClick={() => openDateInExecution(todayStr)}
             className="luxury-btn-white inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold cursor-pointer"
           >
-            <span>Open Today&apos;s Checklist</span>
+            <span>Open Today&apos;s Execution</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
@@ -113,21 +139,19 @@ export const DashboardView: React.FC = () => {
             <Sparkles className="w-4 h-4 text-white shrink-0" />
             <span className="font-medium">{motivation}</span>
           </div>
-          {activePhase && (
-            <span className="text-xs font-medium text-zinc-400 shrink-0">
-              {activePhase.name}: {activePhase.title} (Days {activePhase.startDay}–{activePhase.endDay})
-            </span>
-          )}
+          <span className="text-xs font-mono-num text-zinc-400 shrink-0">
+            {formatShortDate(state.settings.startDate)} → {formatShortDate(journey.endDate)} · {journey.daysRemaining}d left
+          </span>
         </div>
       </Card>
 
-      {/* Primary KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      {/* Primary KPI Grid (All requested dashboard metrics) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           staggerClass="luxury-stagger-1"
-          label="Today's Completion"
-          value={`${todayStats.completionPercent}%`}
-          subtext={`${todayStats.completedCount} / ${todayStats.totalCount} tasks · ${formatDuration(todayStats.focusedStudyMinutes)} studied`}
+          label="Today's Execution"
+          value={`${todayProgress.completionPercent}%`}
+          subtext={`${todayProgress.completedTasks}/${todayProgress.totalTasks} tasks · ${todayProgress.habitStats.completedRequiredCount}/${todayProgress.habitStats.totalRequiredCount} habits`}
           icon={<CheckCircle2 className="w-5 h-5" />}
           accentClass="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
         />
@@ -135,319 +159,453 @@ export const DashboardView: React.FC = () => {
           staggerClass="luxury-stagger-2"
           label={`Overall ${journey.targetDays}-Day Progress`}
           value={`${overall.overallPercent}%`}
-          subtext={`${overall.totalCompletedTasks} / ${overall.totalPlannedTasks} journey tasks`}
+          subtext={`${overall.completedDaysCount}/${journey.targetDays} days verified done`}
           icon={<Target className="w-5 h-5" />}
-          accentClass="bg-white/[0.08] text-white border border-white/[0.12]"
         />
         <StatCard
           staggerClass="luxury-stagger-3"
-          label="Current Streak"
-          value={`${streaks.currentStreak}d`}
-          subtext={`Longest: ${streaks.longestStreak} day${streaks.longestStreak === 1 ? '' : 's'} (≥${state.settings.streakThresholdPercent}%)`}
-          icon={<Flame className="w-5 h-5" />}
-          accentClass="bg-amber-500/10 text-amber-400 border border-amber-500/20"
+          label="Study Hours Completed"
+          value={`${Math.round((overall.totalFocusedMinutes / 60) * 10) / 10}h`}
+          subtext={`Today: ${formatDuration(todayProgress.studyMinutes)}`}
+          icon={<Clock className="w-5 h-5" />}
         />
         <StatCard
           staggerClass="luxury-stagger-4"
-          label="Days Remaining"
-          value={journey.daysRemaining}
-          subtext={
-            journey.isBeforeStart
-              ? `Starts ${formatShortDate(state.settings.startDate)}`
-              : `Ends ${formatShortDate(journey.endDate)}`
-          }
-          icon={<Clock className="w-5 h-5" />}
-          accentClass="bg-white/[0.08] text-zinc-200 border border-white/[0.12]"
+          label="Daily Streak"
+          value={`${streaks.currentStreak}d`}
+          subtext={`Longest: ${streaks.longestStreak}d (≥${state.settings.streakThresholdPercent}%)`}
+          icon={<Flame className="w-5 h-5" />}
+          accentClass="bg-amber-500/10 text-amber-400 border border-amber-500/20"
         />
       </div>
 
-      {/* Charts Row: Weekly Progress + Subject-Wise Progress */}
+      {/* Secondary KPI Strip: Missed Days, Jobs, Projects */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <button
+          type="button"
+          onClick={() => setActiveTab('calendar')}
+          className="text-left cursor-pointer"
+        >
+          <StatCard
+            label="Missed Days"
+            value={overall.missedDaysCount}
+            subtext={
+              overall.missedDaysCount === 0
+                ? 'Zero missed days — keep going'
+                : 'Click to inspect & reschedule in Calendar'
+            }
+            icon={<AlertTriangle className="w-5 h-5" />}
+            accentClass={
+              overall.missedDaysCount > 0
+                ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                : 'bg-white/[0.06] text-zinc-300 border border-white/[0.08]'
+            }
+          />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('jobs')}
+          className="text-left cursor-pointer"
+        >
+          <StatCard
+            label="Job Applications"
+            value={state.jobApplications.length}
+            subtext={`${
+              state.jobApplications.filter((j) => j.status === 'Interview').length
+            } interviews · Target 3–5/day`}
+            icon={<Briefcase className="w-5 h-5" />}
+          />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('projects')}
+          className="text-left cursor-pointer"
+        >
+          <StatCard
+            label="Projects Completed"
+            value={`${projectsSummary.completedProjects} / ${projectsSummary.totalProjects}`}
+            subtext={`${projectsSummary.overallProjectPercent}% overall milestone progress`}
+            icon={<FolderGit2 className="w-5 h-5" />}
+            accentClass="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+          />
+        </button>
+      </div>
+
+      {/* Today's Learning Tasks + Daily Parallel Habits */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <Card className="lg:col-span-7 p-5 flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2 mb-5">
+        {/* Today's Learning Tasks */}
+        <Card className="lg:col-span-7 p-5 space-y-4">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-white flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-white" />
-                <span>7-Day Execution Trend</span>
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                Today&apos;s Learning Module
+              </span>
+              <h2 className="mt-1 text-lg font-bold text-white flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-white shrink-0" />
+                <span>
+                  {roadmapDay
+                    ? `Day ${roadmapDay.dayNumber}: ${roadmapDay.mainTopic}`
+                    : 'Outside 90-Day Range'}
+                </span>
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => openDateInExecution(todayStr)}
+              className="text-xs font-medium text-white underline underline-offset-4 shrink-0 cursor-pointer"
+            >
+              Full Workspace →
+            </button>
+          </div>
+
+          {roadmapDay ? (
+            <>
+              <ProgressBar
+                percent={todayProgress.curriculumStats.learningPercent}
+                colorClass="bg-white"
+                heightClass="h-2"
+              />
+
+              <div className="space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                  Subtopics Checklist
+                </p>
+                <div className="space-y-1.5">
+                  {roadmapDay.subtopics.map((sub, idx) => {
+                    const checked = Boolean(todayCurriculum.subtopicsCompleted[idx]);
+                    return (
+                      <button
+                        key={`${sub}-${idx}`}
+                        type="button"
+                        onClick={() => toggleSubtopic(todayStr, idx)}
+                        className="w-full text-left flex items-start gap-2.5 p-2 rounded-xl border border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.05] transition-colors cursor-pointer"
+                      >
+                        <span
+                          className={`mt-0.5 h-4 w-4 rounded border flex items-center justify-center shrink-0 transition-all ${
+                            checked
+                              ? 'bg-white border-white text-black luxury-check-active'
+                              : 'border-white/25'
+                          }`}
+                        >
+                          {checked && <Check className="w-3 h-3 stroke-[2.5]" />}
+                        </span>
+                        <span
+                          className={`text-xs sm:text-sm ${
+                            checked ? 'line-through text-zinc-500' : 'text-zinc-100'
+                          }`}
+                        >
+                          {sub}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Practical Coding Task */}
+              <div className="rounded-xl border border-white/[0.12] bg-white/[0.03] p-3.5 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => togglePracticalTask(todayStr)}
+                  className="w-full text-left flex items-start gap-2.5 cursor-pointer"
+                >
+                  <span
+                    className={`mt-0.5 h-4 w-4 rounded border flex items-center justify-center shrink-0 transition-all ${
+                      todayCurriculum.practicalCompleted
+                        ? 'bg-emerald-400 border-emerald-400 text-black luxury-check-active'
+                        : 'border-white/30'
+                    }`}
+                  >
+                    {todayCurriculum.practicalCompleted && (
+                      <Check className="w-3 h-3 stroke-[2.5]" />
+                    )}
+                  </span>
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                      Practical Coding Task · {formatDuration(roadmapDay.estimatedMinutes)}
+                    </p>
+                    <p
+                      className={`mt-1 text-xs sm:text-sm font-medium ${
+                        todayCurriculum.practicalCompleted
+                          ? 'line-through text-zinc-500'
+                          : 'text-white'
+                      }`}
+                    >
+                      {roadmapDay.practicalTask}
+                    </p>
+                  </div>
+                </button>
+                <p className="text-xs text-zinc-400 pl-6">
+                  <strong className="text-zinc-300">Expected output:</strong>{' '}
+                  {roadmapDay.expectedOutput}
+                </p>
+                {roadmapDay.resourceLinks.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pl-6 pt-1">
+                    {roadmapDay.resourceLinks.map((res) => (
+                      <a
+                        key={res.url}
+                        href={res.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-lg bg-white/[0.06] border border-white/[0.1] text-zinc-200 hover:text-white hover:border-white/30"
+                      >
+                        <span>{res.label}</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-zinc-400">
+              Navigate to Today&apos;s Execution or 90-Day Calendar to preview Day 1 ({formatShortDate(state.settings.startDate)}).
+            </p>
+          )}
+        </Card>
+
+        {/* Daily Parallel Habits */}
+        <Card className="lg:col-span-5 p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold text-white">
+                Daily Parallel Habits
               </h2>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Daily checklist completion % across the past 7 days
+                {todayProgress.habitStats.completedRequiredCount}/{todayProgress.habitStats.totalRequiredCount} daily targets complete
+              </p>
+            </div>
+            <span className="text-xs font-mono-num px-2.5 py-0.5 rounded-full bg-white text-black font-semibold">
+              {todayProgress.habitStats.completionPercent}%
+            </span>
+          </div>
+
+          <ProgressBar
+            percent={todayProgress.habitStats.completionPercent}
+            colorClass="bg-emerald-400"
+            heightClass="h-2"
+          />
+
+          <div className="space-y-2">
+            {HABIT_DEFINITIONS.map((def) => {
+              const entry = todayHabits.habits[def.key];
+              const isLockedByDay =
+                def.startsAtDay !== undefined &&
+                (dayNumber ?? 0) < def.startsAtDay;
+
+              return (
+                <div
+                  key={def.key}
+                  className={`p-3 rounded-xl border transition-colors ${
+                    entry.completed
+                      ? 'border-white/25 bg-white/[0.05]'
+                      : 'border-white/[0.08] bg-white/[0.02]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleHabit(todayStr, def.key)}
+                    className="w-full text-left flex items-start justify-between gap-3 cursor-pointer"
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <span
+                        className={`mt-0.5 h-4 w-4 rounded border flex items-center justify-center shrink-0 transition-all ${
+                          entry.completed
+                            ? 'bg-white border-white text-black luxury-check-active'
+                            : 'border-white/25'
+                        }`}
+                      >
+                        {entry.completed && <Check className="w-3 h-3 stroke-[2.5]" />}
+                      </span>
+                      <div className="min-w-0">
+                        <p
+                          className={`text-xs sm:text-sm font-medium ${
+                            entry.completed ? 'line-through text-zinc-400' : 'text-white'
+                          }`}
+                        >
+                          {def.title}
+                        </p>
+                        <p className="text-[11px] text-zinc-400 truncate">
+                          {def.targetSummary}
+                        </p>
+                      </div>
+                    </div>
+
+                    {isLockedByDay ? (
+                      <span className="text-[10px] px-2 py-0.5 rounded-md bg-white/[0.06] text-zinc-400 shrink-0">
+                        Starts Day {def.startsAtDay}
+                      </span>
+                    ) : def.weeklyTarget ? (
+                      <span className="text-[10px] font-mono-num px-2 py-0.5 rounded-md bg-white/[0.06] text-zinc-300 shrink-0">
+                        {todayProgress.habitStats.javaWeekCount}/{def.weeklyTarget} wk
+                      </span>
+                    ) : null}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      </div>
+
+      {/* Phase-Wise Progress (7 Phases) + Upcoming Milestones */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <Card className="lg:col-span-7 p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold text-white flex items-center gap-2">
+                <Trophy className="w-4 h-4 text-white" />
+                <span>7-Phase AI Roadmap Progress</span>
+              </h2>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Days 1–90 broken down by phase completion
               </p>
             </div>
             <button
               type="button"
-              onClick={() => setActiveTab('reports')}
-              className="text-xs font-medium text-white/90 hover:text-white underline underline-offset-4 cursor-pointer"
+              onClick={() => setActiveTab('calendar')}
+              className="text-xs font-medium text-white underline underline-offset-4 cursor-pointer"
             >
-              Weekly Report →
+              90-Day Calendar →
             </button>
           </div>
 
-          <div className="grid grid-cols-7 gap-2 sm:gap-3 items-end h-44 pt-4">
-            {weeklySeries.map((point) => {
-              const isToday = point.date === todayStr;
-              const barHeight = Math.max(point.completionPercent, 4);
+          <div className="space-y-3">
+            {phaseProgress.map(({ phase, completedDays, totalDays, percent }) => {
+              const isCurrent =
+                !journey.isBeforeStart &&
+                journey.currentDay >= phase.startDay &&
+                journey.currentDay <= phase.endDay;
               return (
-                <button
-                  key={point.date}
-                  type="button"
-                  onClick={() => openDateInChecklist(point.date)}
-                  title={`${formatShortDate(point.date)}: ${point.completionPercent}% (${point.completedCount}/${point.totalCount} tasks)`}
-                  className="group flex flex-col items-center h-full justify-end gap-1.5 cursor-pointer"
-                >
-                  <span className="text-[11px] font-mono-num font-medium text-zinc-400 group-hover:text-white transition-colors">
-                    {point.completionPercent}%
-                  </span>
-                  <div className="w-full max-w-[38px] flex-1 bg-white/[0.05] border border-white/[0.06] rounded-lg overflow-hidden flex items-end p-0.5">
-                    <div
-                      className={`w-full rounded-md transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                        point.completionPercent >= 80
-                          ? 'bg-emerald-400'
-                          : point.completionPercent >= 40
-                          ? 'bg-white'
-                          : point.completionPercent > 0
-                          ? 'bg-zinc-400'
-                          : 'bg-white/[0.08]'
-                      }`}
-                      style={{ height: `${barHeight}%` }}
-                    />
+                <div key={phase.id} className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`font-semibold truncate ${
+                          isCurrent ? 'text-white' : 'text-zinc-300'
+                        }`}
+                      >
+                        {phase.name}: {phase.title}
+                      </span>
+                      {isCurrent && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-black shrink-0">
+                          Current
+                        </span>
+                      )}
+                    </div>
+                    <span className="font-mono-num text-zinc-400 shrink-0">
+                      Days {phase.startDay}–{phase.endDay} · {completedDays}/{totalDays}d ·{' '}
+                      <strong className="text-white">{percent}%</strong>
+                    </span>
                   </div>
-                  <div className="text-center">
-                    <p
-                      className={`text-[11px] font-medium ${
-                        isToday ? 'text-white font-semibold' : 'text-zinc-500'
-                      }`}
-                    >
-                      {formatWeekdayShort(point.date)}
-                    </p>
-                    <p className="text-[10px] text-zinc-500 font-mono-num">
-                      {formatShortDate(point.date)}
-                    </p>
-                  </div>
-                </button>
+                  <ProgressBar
+                    percent={percent}
+                    colorClass={isCurrent ? 'bg-white' : 'bg-zinc-400'}
+                    heightClass="h-2"
+                  />
+                </div>
               );
             })}
           </div>
         </Card>
 
-        <Card className="lg:col-span-5 p-5">
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <div>
-              <h2 className="text-base font-semibold text-white">
-                Subject-Wise Progress
-              </h2>
-              <p className="text-xs text-zinc-400 mt-0.5">
-                Calculated from Learning Tracker topics
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setActiveTab('learning')}
-              className="text-xs font-medium text-white/90 hover:text-white underline underline-offset-4 cursor-pointer"
-            >
-              Update Topics →
-            </button>
-          </div>
-
-          <div className="space-y-3.5">
-            {subjectProgress.map((sub) => (
-              <div key={sub.id} className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-zinc-200">{sub.name}</span>
-                  <span className="font-mono-num text-zinc-400">
-                    {sub.completedTopics}/{sub.totalTopics} ·{' '}
-                    <strong className="text-white">{sub.percent}%</strong>
-                  </span>
-                </div>
-                <ProgressBar percent={sub.percent} colorHex={sub.color} heightClass="h-2" />
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-5 pt-4 border-t border-white/[0.08] grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-xl bg-white/[0.03] border border-white/[0.06] p-2.5">
-              <p className="text-[11px] text-zinc-400">DSA Solved</p>
-              <p className="text-base font-semibold font-mono-num text-white mt-0.5">
-                {dsaStats.totalSolved}
-              </p>
-            </div>
-            <div className="rounded-xl bg-white/[0.03] border border-white/[0.06] p-2.5">
-              <p className="text-[11px] text-zinc-400">Applications</p>
-              <p className="text-base font-semibold font-mono-num text-white mt-0.5">
-                {state.jobApplications.length}
-              </p>
-            </div>
-            <div className="rounded-xl bg-white/[0.03] border border-white/[0.06] p-2.5">
-              <p className="text-[11px] text-zinc-400">Study Hours</p>
-              <p className="text-base font-semibold font-mono-num text-white mt-0.5">
-                {Math.round((overall.totalFocusedMinutes / 60) * 10) / 10}h
-              </p>
-            </div>
-          </div>
-        </Card>
-      </div>
-
-      {/* 90-Day Roadmap Visual Phase Timeline */}
-      <Card className="p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-          <div>
+        <div className="lg:col-span-5 space-y-5">
+          {/* Upcoming Milestones */}
+          <Card className="p-5 space-y-3.5">
             <h2 className="text-base font-semibold text-white flex items-center gap-2">
-              <Trophy className="w-4 h-4 text-white" />
-              <span>{journey.targetDays}-Day Roadmap Phases</span>
+              <Flag className="w-4 h-4 text-amber-400" />
+              <span>Upcoming Milestones</span>
             </h2>
-            <p className="text-xs text-zinc-400 mt-0.5">
-              Visual timeline with current journey position highlighted · Editable in Learning Tracker
-            </p>
-          </div>
-          <span className="text-xs font-mono-num text-zinc-400">
-            {journey.isBeforeStart
-              ? `Day 0 / ${journey.targetDays}`
-              : `Day ${journey.currentDay} / ${journey.targetDays}`}
-          </span>
-        </div>
-
-        <div className="mb-5">
-          <ProgressBar
-            percent={
-              journey.targetDays > 0
-                ? Math.min(100, Math.round((journey.currentDay / journey.targetDays) * 100))
-                : 0
-            }
-            colorClass="bg-white"
-            heightClass="h-2.5"
-          />
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {state.phases.map((phase) => {
-            const isCurrent =
-              !journey.isBeforeStart &&
-              journey.currentDay >= phase.startDay &&
-              journey.currentDay <= phase.endDay;
-            const isPast = !journey.isBeforeStart && journey.currentDay > phase.endDay;
-            return (
-              <div
-                key={phase.id}
-                className={`rounded-xl border p-4 transition-all duration-300 ${
-                  isCurrent
-                    ? 'border-white/35 bg-white/[0.05] luxury-active-ring'
-                    : isPast
-                    ? 'border-emerald-500/35 bg-emerald-500/[0.04]'
-                    : 'border-white/[0.08] bg-white/[0.02]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-white">
-                    {phase.name}
-                  </span>
-                  <span className="text-[11px] font-mono-num px-2.5 py-0.5 rounded-full bg-white text-black font-semibold">
-                    Days {phase.startDay}–{phase.endDay}
-                  </span>
-                </div>
-                <h3 className="mt-2 font-semibold text-sm text-white">
-                  {phase.title}
-                </h3>
-                <p className="mt-1 text-xs text-zinc-400 leading-relaxed">
-                  {phase.description}
-                </p>
-                {isCurrent && (
-                  <p className="mt-2.5 text-[11px] font-semibold text-white">
-                    ● Active Phase (Day {journey.currentDay})
-                  </p>
-                )}
-                {isPast && (
-                  <p className="mt-2.5 text-[11px] font-semibold text-emerald-400">
-                    ✓ Phase Window Passed
-                  </p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </Card>
-
-      {/* Bottom Row: Next Tasks Today + Daily Priorities */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <Card className="lg:col-span-7 p-5">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <h2 className="text-base font-semibold text-white">Up Next Today</h2>
-            <button
-              type="button"
-              onClick={() => openDateInChecklist(todayStr)}
-              className="text-xs font-medium text-white/90 hover:text-white underline underline-offset-4 cursor-pointer"
-            >
-              Full Schedule ({todayStats.totalCount}) →
-            </button>
-          </div>
-
-          {nextPendingTasks.length === 0 ? (
-            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 p-4 text-sm text-emerald-300">
-              All scheduled tasks for today have been addressed! Complete your Daily Review to wrap up.
-            </div>
-          ) : (
-            <div className="divide-y divide-white/[0.06]">
-              {nextPendingTasks.map((task) => (
-                <div
-                  key={task.id}
-                  className="py-2.5 flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <input
-                      type="checkbox"
-                      checked={task.status === 'completed'}
-                      onChange={() => toggleTaskQuick(todayStr, task.id)}
-                      aria-label={`Mark ${task.title} complete`}
-                      className="h-4 w-4 rounded border-white/30 bg-black accent-white cursor-pointer"
-                    />
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-white truncate">
-                        {task.title}
-                      </p>
-                      <p className="text-xs text-zinc-400 font-mono-num">
-                        {formatTime12h(task.time)} · {formatDuration(task.durationMinutes)}
-                      </p>
+            {upcomingMilestones.length === 0 ? (
+              <p className="text-xs text-zinc-400">
+                All 90-day milestones reached!
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {upcomingMilestones.map((m) => (
+                  <button
+                    key={m.dayNumber}
+                    type="button"
+                    onClick={() =>
+                      openDateInExecution(
+                        journey.journeyDates[m.dayNumber - 1] ?? todayStr
+                      )
+                    }
+                    className="w-full text-left p-3 rounded-xl border border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.05] transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-mono-num text-zinc-400">
+                      <span className="text-white font-semibold">Day {m.dayNumber}</span>
+                      <span>
+                        {journey.journeyDates[m.dayNumber - 1]
+                          ? formatShortDate(journey.journeyDates[m.dayNumber - 1])
+                          : ''}
+                      </span>
                     </div>
-                  </div>
-                  <span className="shrink-0 text-[11px] px-2.5 py-0.5 rounded-md bg-white/[0.06] border border-white/[0.08] text-zinc-200">
-                    {task.category}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
+                    <p className="mt-1 text-xs font-medium text-zinc-100">
+                      {m.milestone}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            )}
+          </Card>
 
-        <Card className="lg:col-span-5 p-5">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <h2 className="text-base font-semibold text-white">
-              Daily Non-Negotiables
-            </h2>
-            <button
-              type="button"
-              onClick={() => setActiveTab('settings')}
-              className="text-xs font-medium text-white/90 hover:text-white underline underline-offset-4 cursor-pointer"
-            >
-              Edit in Settings
-            </button>
-          </div>
-          {state.settings.dailyPriorities.length === 0 ? (
-            <p className="text-xs text-zinc-400">
-              No daily priorities configured. Add them in Settings.
-            </p>
-          ) : (
-            <ul className="space-y-2.5">
-              {state.settings.dailyPriorities.map((prio, idx) => (
-                <li
-                  key={`${prio}-${idx}`}
-                  className="flex items-start gap-2.5 text-sm text-zinc-200"
-                >
-                  <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-white shrink-0" />
-                  <span>{prio}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
+          {/* 7-Day Execution Trend */}
+          <Card className="p-5">
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-white" />
+                <span>7-Day Execution Trend</span>
+              </h2>
+              <button
+                type="button"
+                onClick={() => setActiveTab('reports')}
+                className="text-xs text-white underline underline-offset-4 cursor-pointer"
+              >
+                Report →
+              </button>
+            </div>
+            <div className="grid grid-cols-7 gap-2 items-end h-32 pt-2">
+              {weeklySeries.map((pt) => {
+                const isToday = pt.date === todayStr;
+                const barH = Math.max(pt.completionPercent, 5);
+                return (
+                  <button
+                    key={pt.date}
+                    type="button"
+                    onClick={() => openDateInExecution(pt.date)}
+                    className="group flex flex-col items-center h-full justify-end gap-1 cursor-pointer"
+                  >
+                    <span className="text-[10px] font-mono-num text-zinc-400 group-hover:text-white">
+                      {pt.completionPercent}%
+                    </span>
+                    <div className="w-full flex-1 bg-white/[0.05] rounded-md overflow-hidden flex items-end p-0.5">
+                      <div
+                        className={`w-full rounded-sm transition-all duration-500 ${
+                          pt.completionPercent >= 80
+                            ? 'bg-emerald-400'
+                            : pt.completionPercent > 0
+                            ? 'bg-white'
+                            : 'bg-white/[0.08]'
+                        }`}
+                        style={{ height: `${barH}%` }}
+                      />
+                    </div>
+                    <span
+                      className={`text-[10px] ${
+                        isToday ? 'text-white font-semibold' : 'text-zinc-500'
+                      }`}
+                    >
+                      {formatWeekdayShort(pt.date)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </Card>
+        </div>
       </div>
     </div>
   );

@@ -1,5 +1,12 @@
-import { createInitialState } from '../data/defaults';
-import type { AppState } from '../types/tracker';
+import {
+  createInitialState,
+  DEFAULT_ENGLISH_TEMPLATE,
+  DEFAULT_PHASES,
+  DEFAULT_PROJECTS,
+  DEFAULT_SCHEDULE_TEMPLATES,
+  DEFAULT_SUBJECTS,
+} from '../data/defaults';
+import type { AppState, SubjectTrack } from '../types/tracker';
 
 export const STORAGE_KEY = 'personal_90_day_tracker_v1';
 
@@ -11,6 +18,63 @@ export interface StorageAdapter {
   importJson(rawJson: string): AppState;
 }
 
+function mergeSubjectsForV2(existingSubjects: SubjectTrack[]): SubjectTrack[] {
+  const existingById = new Map(existingSubjects.map((s) => [s.id, s]));
+  const merged: SubjectTrack[] = [];
+
+  for (const defSub of DEFAULT_SUBJECTS) {
+    const prev = existingById.get(defSub.id);
+    if (!prev) {
+      merged.push({
+        ...defSub,
+        topics: defSub.topics.map((t) => ({ ...t })),
+      });
+      continue;
+    }
+
+    const prevTopicsByTitle = new Map(
+      prev.topics.map((t) => [t.title.toLowerCase(), t])
+    );
+    const mergedTopics = defSub.topics.map((defTopic) => {
+      const matched = prevTopicsByTitle.get(defTopic.title.toLowerCase());
+      return matched
+        ? {
+            ...defTopic,
+            status: matched.status,
+            notes: matched.notes,
+          }
+        : { ...defTopic };
+    });
+
+    // Preserve any custom topics added by the user
+    for (const prevTopic of prev.topics) {
+      if (
+        prevTopic.isCustom &&
+        !mergedTopics.some(
+          (m) => m.title.toLowerCase() === prevTopic.title.toLowerCase()
+        )
+      ) {
+        mergedTopics.push({ ...prevTopic });
+      }
+    }
+
+    merged.push({
+      ...defSub,
+      topics: mergedTopics,
+    });
+  }
+
+  // Keep any completely custom subjects the user created
+  const defaultIds = new Set(DEFAULT_SUBJECTS.map((s) => s.id));
+  for (const prev of existingSubjects) {
+    if (!defaultIds.has(prev.id)) {
+      merged.push(prev);
+    }
+  }
+
+  return merged;
+}
+
 export function sanitizeAndMigrateState(raw: unknown): AppState {
   const fallback = createInitialState();
   if (!raw || typeof raw !== 'object') {
@@ -18,15 +82,31 @@ export function sanitizeAndMigrateState(raw: unknown): AppState {
   }
 
   const parsed = raw as Partial<AppState>;
+  const rawVersion = typeof parsed.version === 'number' ? parsed.version : 1;
+  const isV1Upgrade = rawVersion < 2;
+
+  const prevStartDate = parsed.settings?.startDate;
+  const migratedStartDate =
+    isV1Upgrade && (!prevStartDate || prevStartDate === '2026-12-10')
+      ? fallback.settings.startDate
+      : prevStartDate || fallback.settings.startDate;
+
+  const existingSubjects =
+    Array.isArray(parsed.subjects) && parsed.subjects.length > 0
+      ? parsed.subjects
+      : [];
 
   return {
-    version: typeof parsed.version === 'number' ? parsed.version : fallback.version,
+    version: 2,
     settings: {
       ...fallback.settings,
       ...(parsed.settings ?? {}),
+      startDate: migratedStartDate,
       theme: 'dark',
       targetDays:
-        parsed.settings && typeof parsed.settings.targetDays === 'number' && parsed.settings.targetDays >= 1
+        parsed.settings &&
+        typeof parsed.settings.targetDays === 'number' &&
+        parsed.settings.targetDays >= 1
           ? Math.floor(parsed.settings.targetDays)
           : fallback.settings.targetDays,
       streakThresholdPercent:
@@ -40,19 +120,45 @@ export function sanitizeAndMigrateState(raw: unknown): AppState {
         ? parsed.settings.dailyPriorities
         : fallback.settings.dailyPriorities,
     },
-    scheduleTemplates: Array.isArray(parsed.scheduleTemplates)
-      ? parsed.scheduleTemplates
-      : fallback.scheduleTemplates,
-    englishTemplate: Array.isArray(parsed.englishTemplate)
-      ? parsed.englishTemplate
-      : fallback.englishTemplate,
-    phases: Array.isArray(parsed.phases) && parsed.phases.length > 0
-      ? parsed.phases
-      : fallback.phases,
+    scheduleTemplates:
+      !isV1Upgrade && Array.isArray(parsed.scheduleTemplates)
+        ? parsed.scheduleTemplates
+        : DEFAULT_SCHEDULE_TEMPLATES.map((item) => ({ ...item })),
+    englishTemplate:
+      !isV1Upgrade && Array.isArray(parsed.englishTemplate)
+        ? parsed.englishTemplate
+        : DEFAULT_ENGLISH_TEMPLATE.map((item) => ({ ...item })),
+    phases:
+      !isV1Upgrade && Array.isArray(parsed.phases) && parsed.phases.length > 0
+        ? parsed.phases
+        : DEFAULT_PHASES.map((phase) => ({ ...phase, goals: [...phase.goals] })),
+    roadmapDays:
+      !isV1Upgrade && Array.isArray(parsed.roadmapDays) && parsed.roadmapDays.length > 0
+        ? parsed.roadmapDays
+        : fallback.roadmapDays,
+    dayCurriculumLogs:
+      parsed.dayCurriculumLogs && typeof parsed.dayCurriculumLogs === 'object'
+        ? parsed.dayCurriculumLogs
+        : {},
+    habitLogs:
+      parsed.habitLogs && typeof parsed.habitLogs === 'object'
+        ? parsed.habitLogs
+        : {},
+    projects:
+      Array.isArray(parsed.projects) && parsed.projects.length > 0
+        ? parsed.projects
+        : DEFAULT_PROJECTS.map((p) => ({
+            ...p,
+            techStack: [...p.techStack],
+            tasks: p.tasks.map((t) => ({ ...t })),
+            safetyRules: p.safetyRules ? [...p.safetyRules] : undefined,
+          })),
     dailyLogs:
       parsed.dailyLogs && typeof parsed.dailyLogs === 'object' ? parsed.dailyLogs : {},
-    subjects: Array.isArray(parsed.subjects) && parsed.subjects.length > 0
-      ? parsed.subjects
+    subjects: isV1Upgrade
+      ? mergeSubjectsForV2(existingSubjects)
+      : existingSubjects.length > 0
+      ? existingSubjects
       : fallback.subjects,
     dsaProblems: Array.isArray(parsed.dsaProblems) ? parsed.dsaProblems : [],
     englishLogs:
@@ -79,7 +185,11 @@ export class LocalStorageAdapter implements StorageAdapter {
         return initial;
       }
       const parsed = JSON.parse(raw);
-      return sanitizeAndMigrateState(parsed);
+      const migrated = sanitizeAndMigrateState(parsed);
+      if (!parsed.version || parsed.version < 2) {
+        this.save(migrated);
+      }
+      return migrated;
     } catch {
       return createInitialState();
     }
@@ -103,7 +213,7 @@ export class LocalStorageAdapter implements StorageAdapter {
     return JSON.stringify(
       {
         exportedAt: new Date().toISOString(),
-        app: 'Personal 90-Day Self-Improvement & IT Job Prep Tracker',
+        app: 'Ascend 90 — AI Application Development 90-Day Tracker',
         data: state,
       },
       null,

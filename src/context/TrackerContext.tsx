@@ -1,7 +1,16 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { defaultStorageAdapter } from '../services/storage';
 import type {
   AppState,
+  DailyHabitEntry,
+  DailyHabitKey,
   DailyReview,
   DailyTaskItem,
   DsaProblem,
@@ -10,6 +19,9 @@ import type {
   JourneyPhase,
   LearningTopic,
   NavTab,
+  RescheduledTaskItem,
+  RoadmapDay,
+  RoadmapProject,
   ScheduleTemplateItem,
   SubjectTrack,
   TaskCategory,
@@ -19,10 +31,14 @@ import type {
 } from '../types/tracker';
 import { getTodayDateStr } from '../utils/date';
 import {
+  canMarkDayCompleted,
   createId,
   getOrCreateDailyLog,
+  getOrCreateDayCurriculum,
   getOrCreateEnglishLog,
   getOrCreateFitnessLog,
+  getOrCreateHabitLog,
+  getRoadmapDayForDate,
   sortTasksByTime,
   syncTemplateToDailyLog,
 } from '../utils/trackerEngine';
@@ -38,6 +54,31 @@ interface TrackerContextValue {
   // Settings
   updateSettings: (patch: Partial<TrackerSettings>) => void;
 
+  // 90-Day Curriculum & Rescheduling
+  toggleSubtopic: (date: string, index: number) => void;
+  togglePracticalTask: (date: string) => void;
+  updateCurriculumNotes: (date: string, notes: string) => void;
+  updateCurriculumActualMinutes: (date: string, minutes: number | undefined) => void;
+  toggleRescheduledItem: (date: string, itemId: string) => void;
+  rescheduleDayToDate: (fromDate: string, toDate: string) => void;
+  setDayMarkedCompleted: (date: string, completed: boolean) => boolean;
+  updateRoadmapDay: (dayNumber: number, patch: Partial<RoadmapDay>) => void;
+
+  // 7 Daily Parallel Habits
+  toggleHabit: (date: string, key: DailyHabitKey) => void;
+  updateHabitEntry: (
+    date: string,
+    key: DailyHabitKey,
+    patch: Partial<DailyHabitEntry>
+  ) => void;
+
+  // Projects Dashboard
+  toggleProjectTask: (projectId: string, taskId: string) => void;
+  addProjectTask: (projectId: string, title: string) => void;
+  deleteProjectTask: (projectId: string, taskId: string) => void;
+  updateProject: (projectId: string, patch: Partial<RoadmapProject>) => void;
+  addProject: (project: Omit<RoadmapProject, 'id' | 'tasks'>) => void;
+
   // Daily Checklist & Review
   ensureLogForDate: (date: string) => void;
   setTaskStatus: (date: string, taskId: string, status: TaskStatus) => void;
@@ -45,7 +86,18 @@ interface TrackerContextValue {
   updateTaskDetails: (
     date: string,
     taskId: string,
-    patch: Partial<Pick<DailyTaskItem, 'title' | 'time' | 'durationMinutes' | 'category' | 'isStudyTask' | 'notes' | 'actualMinutes'>>
+    patch: Partial<
+      Pick<
+        DailyTaskItem,
+        | 'title'
+        | 'time'
+        | 'durationMinutes'
+        | 'category'
+        | 'isStudyTask'
+        | 'notes'
+        | 'actualMinutes'
+      >
+    >
   ) => void;
   addTaskToDate: (
     date: string,
@@ -86,7 +138,11 @@ interface TrackerContextValue {
   // English Tracker
   toggleEnglishItem: (date: string, itemId: string) => void;
   updateEnglishNotes: (date: string, notes: string) => void;
-  updateEnglishItemDuration: (date: string, itemId: string, durationMinutes: number) => void;
+  updateEnglishItemDuration: (
+    date: string,
+    itemId: string,
+    durationMinutes: number
+  ) => void;
 
   // Fitness Tracker
   updateFitnessLog: (date: string, patch: Partial<FitnessDailyLog>) => void;
@@ -104,13 +160,14 @@ interface TrackerContextValue {
 
 const TrackerContext = createContext<TrackerContextValue | null>(null);
 
-export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
+  children,
+}) => {
   const [state, setState] = useState<AppState>(() => defaultStorageAdapter.load());
   const [todayStr, setTodayStr] = useState<string>(() => getTodayDateStr());
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayDateStr());
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
 
-  // Keep todayStr updated if midnight passes while app is open
   useEffect(() => {
     const timer = window.setInterval(() => {
       const current = getTodayDateStr();
@@ -119,12 +176,10 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return () => window.clearInterval(timer);
   }, []);
 
-  // Persist to localStorage on every state update
   useEffect(() => {
     defaultStorageAdapter.save(state);
   }, [state]);
 
-  // Lock obsidian dark theme permanently
   useEffect(() => {
     document.documentElement.classList.add('dark');
   }, []);
@@ -139,6 +194,337 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({ child
       },
     }));
   }, []);
+
+  const toggleSubtopic = useCallback((date: string, index: number) => {
+    setState((prev) => {
+      const current = getOrCreateDayCurriculum(prev, date);
+      const nextSubs = current.subtopicsCompleted.map((v, i) =>
+        i === index ? !v : v
+      );
+      return {
+        ...prev,
+        dayCurriculumLogs: {
+          ...prev.dayCurriculumLogs,
+          [date]: {
+            ...current,
+            subtopicsCompleted: nextSubs,
+            dayMarkedCompleted: nextSubs.every(Boolean)
+              ? current.dayMarkedCompleted
+              : false,
+          },
+        },
+      };
+    });
+  }, []);
+
+  const togglePracticalTask = useCallback((date: string) => {
+    setState((prev) => {
+      const current = getOrCreateDayCurriculum(prev, date);
+      const nextPractical = !current.practicalCompleted;
+      return {
+        ...prev,
+        dayCurriculumLogs: {
+          ...prev.dayCurriculumLogs,
+          [date]: {
+            ...current,
+            practicalCompleted: nextPractical,
+            dayMarkedCompleted: nextPractical ? current.dayMarkedCompleted : false,
+          },
+        },
+      };
+    });
+  }, []);
+
+  const updateCurriculumNotes = useCallback((date: string, notes: string) => {
+    setState((prev) => {
+      const current = getOrCreateDayCurriculum(prev, date);
+      return {
+        ...prev,
+        dayCurriculumLogs: {
+          ...prev.dayCurriculumLogs,
+          [date]: {
+            ...current,
+            notes,
+          },
+        },
+      };
+    });
+  }, []);
+
+  const updateCurriculumActualMinutes = useCallback(
+    (date: string, minutes: number | undefined) => {
+      setState((prev) => {
+        const current = getOrCreateDayCurriculum(prev, date);
+        return {
+          ...prev,
+          dayCurriculumLogs: {
+            ...prev.dayCurriculumLogs,
+            [date]: {
+              ...current,
+              actualMinutes: minutes,
+            },
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const toggleRescheduledItem = useCallback((date: string, itemId: string) => {
+    setState((prev) => {
+      const current = getOrCreateDayCurriculum(prev, date);
+      const nextItems = current.rescheduledItems.map((it) =>
+        it.id === itemId ? { ...it, completed: !it.completed } : it
+      );
+      return {
+        ...prev,
+        dayCurriculumLogs: {
+          ...prev.dayCurriculumLogs,
+          [date]: {
+            ...current,
+            rescheduledItems: nextItems,
+            dayMarkedCompleted: nextItems.every((i) => i.completed)
+              ? current.dayMarkedCompleted
+              : false,
+          },
+        },
+      };
+    });
+  }, []);
+
+  const rescheduleDayToDate = useCallback((fromDate: string, toDate: string) => {
+    if (!fromDate || !toDate || fromDate === toDate) return;
+    setState((prev) => {
+      const { dayNumber, roadmapDay } = getRoadmapDayForDate(prev, fromDate);
+      if (!roadmapDay || !dayNumber) return prev;
+
+      const sourceCur = getOrCreateDayCurriculum(prev, fromDate);
+      const targetCur = getOrCreateDayCurriculum(prev, toDate);
+
+      const unfinishedSubtopics = roadmapDay.subtopics.filter(
+        (_, idx) => !sourceCur.subtopicsCompleted[idx]
+      );
+      const needPractical = !sourceCur.practicalCompleted;
+
+      if (unfinishedSubtopics.length === 0 && !needPractical) {
+        return prev;
+      }
+
+      const taskSummaryParts: string[] = [];
+      if (unfinishedSubtopics.length > 0) {
+        taskSummaryParts.push(`Subtopics: ${unfinishedSubtopics.join(', ')}`);
+      }
+      if (needPractical) {
+        taskSummaryParts.push(`Coding Task: ${roadmapDay.practicalTask}`);
+      }
+
+      const newItem: RescheduledTaskItem = {
+        id: createId('resched'),
+        fromDate,
+        originalDayNumber: dayNumber,
+        title: `Day ${dayNumber} Catch-up: ${roadmapDay.mainTopic}`,
+        practicalTask: taskSummaryParts.join(' · '),
+        estimatedMinutes: Math.max(30, Math.round(roadmapDay.estimatedMinutes * 0.5)),
+        completed: false,
+        notes: '',
+      };
+
+      return {
+        ...prev,
+        dayCurriculumLogs: {
+          ...prev.dayCurriculumLogs,
+          [fromDate]: {
+            ...sourceCur,
+            rescheduledToDate: toDate,
+          },
+          [toDate]: {
+            ...targetCur,
+            rescheduledItems: [...targetCur.rescheduledItems, newItem],
+            dayMarkedCompleted: false,
+          },
+        },
+      };
+    });
+  }, []);
+
+  const setDayMarkedCompleted = useCallback(
+    (date: string, completed: boolean): boolean => {
+      if (completed) {
+        const check = canMarkDayCompleted(state, date);
+        if (!check.canComplete) {
+          return false;
+        }
+      }
+      setState((prev) => {
+        if (completed && !canMarkDayCompleted(prev, date).canComplete) {
+          return prev;
+        }
+        const current = getOrCreateDayCurriculum(prev, date);
+        return {
+          ...prev,
+          dayCurriculumLogs: {
+            ...prev.dayCurriculumLogs,
+            [date]: {
+              ...current,
+              dayMarkedCompleted: completed,
+              completedAt: completed ? new Date().toISOString() : undefined,
+            },
+          },
+        };
+      });
+      return true;
+    },
+    [state]
+  );
+
+  const updateRoadmapDay = useCallback(
+    (dayNumber: number, patch: Partial<RoadmapDay>) => {
+      setState((prev) => ({
+        ...prev,
+        roadmapDays: prev.roadmapDays.map((d) =>
+          d.dayNumber === dayNumber ? { ...d, ...patch } : d
+        ),
+      }));
+    },
+    []
+  );
+
+  const toggleHabit = useCallback((date: string, key: DailyHabitKey) => {
+    setState((prev) => {
+      const log = getOrCreateHabitLog(prev, date);
+      const currentEntry = log.habits[key];
+      const nextCompleted = !currentEntry.completed;
+      const updatedLog = {
+        ...log,
+        habits: {
+          ...log.habits,
+          [key]: {
+            ...currentEntry,
+            completed: nextCompleted,
+          },
+        },
+      };
+
+      const cur = getOrCreateDayCurriculum(prev, date);
+      return {
+        ...prev,
+        habitLogs: {
+          ...prev.habitLogs,
+          [date]: updatedLog,
+        },
+        dayCurriculumLogs: {
+          ...prev.dayCurriculumLogs,
+          [date]: {
+            ...cur,
+            dayMarkedCompleted: nextCompleted ? cur.dayMarkedCompleted : false,
+          },
+        },
+      };
+    });
+  }, []);
+
+  const updateHabitEntry = useCallback(
+    (date: string, key: DailyHabitKey, patch: Partial<DailyHabitEntry>) => {
+      setState((prev) => {
+        const log = getOrCreateHabitLog(prev, date);
+        return {
+          ...prev,
+          habitLogs: {
+            ...prev.habitLogs,
+            [date]: {
+              ...log,
+              habits: {
+                ...log.habits,
+                [key]: {
+                  ...log.habits[key],
+                  ...patch,
+                },
+              },
+            },
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const toggleProjectTask = useCallback((projectId: string, taskId: string) => {
+    setState((prev) => ({
+      ...prev,
+      projects: prev.projects.map((p) =>
+        p.id !== projectId
+          ? p
+          : {
+              ...p,
+              tasks: p.tasks.map((t) =>
+                t.id === taskId ? { ...t, completed: !t.completed } : t
+              ),
+            }
+      ),
+    }));
+  }, []);
+
+  const addProjectTask = useCallback((projectId: string, title: string) => {
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    setState((prev) => ({
+      ...prev,
+      projects: prev.projects.map((p) =>
+        p.id !== projectId
+          ? p
+          : {
+              ...p,
+              tasks: [
+                ...p.tasks,
+                { id: createId('ptask'), title: trimmed, completed: false },
+              ],
+            }
+      ),
+    }));
+  }, []);
+
+  const deleteProjectTask = useCallback((projectId: string, taskId: string) => {
+    setState((prev) => ({
+      ...prev,
+      projects: prev.projects.map((p) =>
+        p.id !== projectId
+          ? p
+          : {
+              ...p,
+              tasks: p.tasks.filter((t) => t.id !== taskId),
+            }
+      ),
+    }));
+  }, []);
+
+  const updateProject = useCallback(
+    (projectId: string, patch: Partial<RoadmapProject>) => {
+      setState((prev) => ({
+        ...prev,
+        projects: prev.projects.map((p) =>
+          p.id === projectId ? { ...p, ...patch } : p
+        ),
+      }));
+    },
+    []
+  );
+
+  const addProject = useCallback(
+    (project: Omit<RoadmapProject, 'id' | 'tasks'>) => {
+      setState((prev) => ({
+        ...prev,
+        projects: [
+          ...prev.projects,
+          {
+            ...project,
+            id: createId('proj'),
+            tasks: [],
+          },
+        ],
+      }));
+    },
+    []
+  );
 
   const ensureLogForDate = useCallback((date: string) => {
     setState((prev) => {
@@ -665,6 +1051,21 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({ child
       activeTab,
       setActiveTab,
       updateSettings,
+      toggleSubtopic,
+      togglePracticalTask,
+      updateCurriculumNotes,
+      updateCurriculumActualMinutes,
+      toggleRescheduledItem,
+      rescheduleDayToDate,
+      setDayMarkedCompleted,
+      updateRoadmapDay,
+      toggleHabit,
+      updateHabitEntry,
+      toggleProjectTask,
+      addProjectTask,
+      deleteProjectTask,
+      updateProject,
+      addProject,
       ensureLogForDate,
       setTaskStatus,
       toggleTaskQuick,
@@ -704,6 +1105,21 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({ child
       selectedDate,
       activeTab,
       updateSettings,
+      toggleSubtopic,
+      togglePracticalTask,
+      updateCurriculumNotes,
+      updateCurriculumActualMinutes,
+      toggleRescheduledItem,
+      rescheduleDayToDate,
+      setDayMarkedCompleted,
+      updateRoadmapDay,
+      toggleHabit,
+      updateHabitEntry,
+      toggleProjectTask,
+      addProjectTask,
+      deleteProjectTask,
+      updateProject,
+      addProject,
       ensureLogForDate,
       setTaskStatus,
       toggleTaskQuick,

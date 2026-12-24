@@ -125,10 +125,10 @@ export const DsaTrackerView: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white">
-            DSA Problem Tracker
+            DSA Problem Tracker (Python)
           </h1>
           <p className="mt-1 text-sm text-zinc-400">
-            Log every problem solved, track independence rate, and review topic performance
+            Solve 1 Python DSA problem daily, track independence rate, and review topic performance
           </p>
         </div>
 

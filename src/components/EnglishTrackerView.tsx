@@ -72,7 +72,7 @@ export const EnglishTrackerView: React.FC = () => {
             English Communication Tracker
           </h1>
           <p className="mt-1 text-sm text-zinc-400">
-            Daily 45-minute fluency routine · {formatDisplayDate(selectedDate)}
+            Daily 30-minute fluency routine (10m listen · 10m speak · 10m record &amp; review) · {formatDisplayDate(selectedDate)}
           </p>
         </div>
 

@@ -1,0 +1,48 @@
+Week 04 - Regression Metrics (Synthetic Example)
+================================================
+Dataset: 12 synthetic actual vs. predicted exam scores (0-100 scale).
+
+ observation  actual_score  predicted_score  residual  abs_error  squared_error
+           1            45               48        -3          3              9
+           2            52               50         2          2              4
+           3            58               61        -3          3              9
+           4            61               59         2          2              4
+           5            66               64         2          2              4
+           6            70               73        -3          3              9
+           7            74               72         2          2              4
+           8            79               85        -6          6             36
+           9            82               80         2          2              4
+          10            88               86         2          2              4
+          11            91               94        -3          3              9
+          12            95               92         3          3              9
+
+Computed Metrics (Manual NumPy Formulas vs. Scikit-learn)
+---------------------------------------------------------
+  MAE  : 2.7500  (sklearn: 2.7500)
+  MSE  : 8.7500  (sklearn: 8.7500)
+  RMSE : 2.9580  (sklearn: 2.9580)
+  R^2  : 0.9623  (sklearn: 0.9623)
+
+Brief Interpretation
+--------------------
+  - MAE (2.7500): On average, predictions differ from the actual scores by 2.75 points.
+  - MSE (8.7500): Squared errors average 8.75 points^2, giving extra weight to larger misses (such as observation 8, off by 6 points).
+  - RMSE (2.9580): Back in score units, the root-mean-square error is 2.96 points. Because RMSE > MAE, error sizes vary slightly.
+  - R^2 (0.9623): The predictions explain 96.23% of the variance in the actual exam scores.
+
+Boundary Tests
+--------------
+Tests run: 8 | All passed: True
+test_duplicate_constant_values_exact (__main__.TestRegressionMetricsBoundaries.test_duplicate_constant_values_exact) ... ok
+test_duplicate_constant_values_with_error (__main__.TestRegressionMetricsBoundaries.test_duplicate_constant_values_with_error) ... ok
+test_duplicate_values_with_variance (__main__.TestRegressionMetricsBoundaries.test_duplicate_values_with_variance) ... ok
+test_empty_input (__main__.TestRegressionMetricsBoundaries.test_empty_input) ... ok
+test_length_mismatch (__main__.TestRegressionMetricsBoundaries.test_length_mismatch) ... ok
+test_single_value (__main__.TestRegressionMetricsBoundaries.test_single_value) ... ok
+test_single_value_exact (__main__.TestRegressionMetricsBoundaries.test_single_value_exact) ... ok
+test_zero_and_negative_values (__main__.TestRegressionMetricsBoundaries.test_zero_and_negative_values) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.005s
+
+OK

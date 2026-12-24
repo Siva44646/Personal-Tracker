@@ -46,7 +46,10 @@ export const WeeklyReportView: React.FC = () => {
     return addDays(state.settings.startDate, weekIndex * 7);
   }, [mode, todayStr, state.settings.startDate, weekIndex]);
 
-  const report = useMemo(() => generateWeeklyReport(state, weekStart), [state, weekStart]);
+  const report = useMemo(
+    () => generateWeeklyReport(state, weekStart, todayStr),
+    [state, weekStart, todayStr]
+  );
 
   return (
     <div className="space-y-6">
@@ -257,7 +260,38 @@ export const WeeklyReportView: React.FC = () => {
         </div>
       </div>
 
+      {/* Parallel Habits Summary Strip */}
       <Card className="p-5">
+        <h2 className="text-base font-semibold text-white mb-4">
+          Weekly Parallel Habits Consistency
+        </h2>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+          <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
+            <p className="text-[11px] text-zinc-400">AI Automation / n8n (90m)</p>
+            <p className="mt-1 text-lg font-bold font-mono-num text-white">
+              {report.n8nDaysInWeek} / 7 days
+            </p>
+          </div>
+          <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
+            <p className="text-[11px] text-zinc-400">Aptitude (5–10 Qs)</p>
+            <p className="mt-1 text-lg font-bold font-mono-num text-white">
+              {report.aptitudeDaysInWeek} / 7 days
+            </p>
+          </div>
+          <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
+            <p className="text-[11px] text-zinc-400">SQL (3 queries from D16)</p>
+            <p className="mt-1 text-lg font-bold font-mono-num text-white">
+              {report.sqlDaysInWeek} / 7 days
+            </p>
+          </div>
+          <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
+            <p className="text-[11px] text-zinc-400">Java Revision (2x/week)</p>
+            <p className="mt-1 text-lg font-bold font-mono-num text-white">
+              {report.javaRevisionDaysInWeek} / 2 sessions
+            </p>
+          </div>
+        </div>
+
         <h2 className="text-base font-semibold text-white mb-4">
           Subject-Wise Learning Progress
         </h2>

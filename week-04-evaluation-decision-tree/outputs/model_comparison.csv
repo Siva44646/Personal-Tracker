@@ -1,0 +1,5 @@
+model,max_depth_setting,actual_depth,n_leaves,train_accuracy,dev_accuracy,train_macro_f1,dev_macro_f1,acc_gap_train_minus_dev,f1_gap_train_minus_dev
+depth=1,1,1,2,0.6509,0.6389,0.5163,0.5095,0.0121,0.0068
+depth=3,3,3,5,0.9906,1.0,0.9903,1.0,-0.0094,-0.0097
+depth=5,5,4,6,1.0,0.9722,1.0,0.974,0.0278,0.026
+unrestricted,None,4,6,1.0,0.9722,1.0,0.974,0.0278,0.026

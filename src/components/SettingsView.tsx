@@ -15,16 +15,21 @@ import { formatDuration, formatTime12h } from '../utils/date';
 import { Card } from './ui/Cards';
 
 const CATEGORIES: TaskCategory[] = [
-  'Routine',
-  'Fitness',
-  'Java',
-  'DSA',
-  'SQL + DBMS',
+  'Python',
+  'AI/ML',
+  'LLM & RAG',
+  'LangGraph',
   'AI Automation',
   'Backend + APIs',
+  'DSA',
+  'SQL',
+  'Projects',
   'English',
   'Aptitude',
+  'Java Revision',
   'Job Applications',
+  'Fitness',
+  'Routine',
   'Review',
 ];
 
@@ -46,7 +51,7 @@ export const SettingsView: React.FC = () => {
     time: '18:30',
     title: '',
     durationMinutes: 30,
-    category: 'Java' as TaskCategory,
+    category: 'Python' as TaskCategory,
     isStudyTask: true,
   });
 
@@ -83,7 +88,7 @@ export const SettingsView: React.FC = () => {
       time: '18:30',
       title: '',
       durationMinutes: 30,
-      category: 'Java',
+      category: 'Python',
       isStudyTask: true,
     });
     setStatusMessage({

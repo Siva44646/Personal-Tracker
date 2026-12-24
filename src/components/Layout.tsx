@@ -2,9 +2,11 @@ import {
   BarChart3,
   BookOpen,
   Briefcase,
+  CalendarDays,
   CheckSquare,
   Code2,
   Dumbbell,
+  FolderGit2,
   LayoutDashboard,
   Menu,
   MessageSquare,
@@ -32,9 +34,21 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     id: 'checklist',
-    label: "Today's Checklist",
-    shortLabel: 'Checklist',
+    label: "Today's Execution",
+    shortLabel: 'Today',
     icon: <CheckSquare className="w-4 h-4" />,
+  },
+  {
+    id: 'calendar',
+    label: '90-Day Calendar',
+    shortLabel: 'Calendar',
+    icon: <CalendarDays className="w-4 h-4" />,
+  },
+  {
+    id: 'projects',
+    label: 'Projects',
+    shortLabel: 'Projects',
+    icon: <FolderGit2 className="w-4 h-4" />,
   },
   {
     id: 'learning',
@@ -44,13 +58,13 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     id: 'dsa',
-    label: 'DSA Tracker',
+    label: 'DSA (Python)',
     shortLabel: 'DSA',
     icon: <Code2 className="w-4 h-4" />,
   },
   {
     id: 'english',
-    label: 'English',
+    label: 'English (30m)',
     shortLabel: 'English',
     icon: <MessageSquare className="w-4 h-4" />,
   },
@@ -80,7 +94,7 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
-const MOBILE_PRIMARY_TABS: NavTab[] = ['dashboard', 'checklist', 'learning', 'dsa'];
+const MOBILE_PRIMARY_TABS: NavTab[] = ['dashboard', 'checklist', 'calendar', 'projects'];
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { state, todayStr, activeTab, setActiveTab } = useTracker();
@@ -105,7 +119,6 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-black text-zinc-100 relative selection:bg-white selection:text-black">
-      {/* Ambient top radial light */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-x-0 top-0 h-80 z-0"
@@ -124,7 +137,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 A90
               </span>
               <span className="font-semibold text-base tracking-tight text-white">
-                Ascend 90
+                AI Dev 90
               </span>
             </div>
             <p className="mt-1.5 text-[11px] font-medium text-zinc-400">
@@ -158,13 +171,13 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         <div className="p-4 border-t border-white/[0.07]">
           <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-3">
             <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-              Target Journey
+              AI App Dev Roadmap
             </p>
             <p className="mt-1 text-xs font-medium text-white font-mono-num">
               {state.settings.startDate} → {journey.endDate}
             </p>
             <p className="mt-0.5 text-[11px] text-zinc-400">
-              {state.settings.targetDays}-day roadmap
+              {state.settings.targetDays}-day execution system
             </p>
           </div>
         </div>
@@ -177,7 +190,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             A90
           </span>
           <div>
-            <p className="text-sm font-semibold text-white leading-tight">Ascend 90</p>
+            <p className="text-sm font-semibold text-white leading-tight">AI Dev 90</p>
             <p className="text-[11px] text-zinc-400 leading-tight">{dayBadgeText}</p>
           </div>
         </div>

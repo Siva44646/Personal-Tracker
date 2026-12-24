@@ -1,10 +1,15 @@
 import {
+  AlertCircle,
+  BookOpen,
   Calendar,
+  CalendarPlus,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
   Edit3,
+  ExternalLink,
   FileText,
   NotebookPen,
   Plus,
@@ -14,6 +19,7 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useTracker } from '../context/TrackerContext';
+import { HABIT_DEFINITIONS } from '../data/defaults';
 import type { DailyTaskItem, TaskCategory, TaskStatus } from '../types/tracker';
 import {
   addDays,
@@ -23,20 +29,32 @@ import {
   formatTime12h,
   getJourneyDayInfo,
 } from '../utils/date';
-import { getDayTaskStats, getOrCreateDailyLog } from '../utils/trackerEngine';
+import {
+  canMarkDayCompleted,
+  getCombinedDayProgress,
+  getOrCreateDailyLog,
+  getOrCreateDayCurriculum,
+  getOrCreateHabitLog,
+  getRoadmapDayForDate,
+} from '../utils/trackerEngine';
 import { Card, ProgressBar } from './ui/Cards';
 
 const CATEGORIES: TaskCategory[] = [
-  'Routine',
-  'Fitness',
-  'Java',
-  'DSA',
-  'SQL + DBMS',
+  'Python',
+  'AI/ML',
+  'LLM & RAG',
+  'LangGraph',
   'AI Automation',
   'Backend + APIs',
+  'DSA',
+  'SQL',
+  'Projects',
   'English',
   'Aptitude',
+  'Java Revision',
   'Job Applications',
+  'Fitness',
+  'Routine',
   'Review',
 ];
 
@@ -60,9 +78,19 @@ export const ChecklistView: React.FC = () => {
     addTaskToDate,
     deleteTaskFromDate,
     updateDailyReview,
+    toggleSubtopic,
+    togglePracticalTask,
+    updateCurriculumNotes,
+    updateCurriculumActualMinutes,
+    toggleRescheduledItem,
+    rescheduleDayToDate,
+    setDayMarkedCompleted,
+    updateRoadmapDay,
+    toggleHabit,
+    updateHabitEntry,
   } = useTracker();
 
-  const [subTab, setSubTab] = useState<'schedule' | 'review'>('schedule');
+  const [subTab, setSubTab] = useState<'learning' | 'schedule' | 'review'>('learning');
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<{
@@ -78,19 +106,37 @@ export const ChecklistView: React.FC = () => {
     time: '18:00',
     title: '',
     durationMinutes: 30,
-    category: 'Java' as TaskCategory,
+    category: 'Python' as TaskCategory,
     isStudyTask: true,
     alsoSaveToTemplate: false,
   });
 
+  const [showRescheduleBox, setShowRescheduleBox] = useState(false);
+  const [rescheduleTarget, setRescheduleTarget] = useState(() =>
+    addDays(selectedDate, 1)
+  );
+  const [editingModule, setEditingModule] = useState(false);
+  const [moduleDraft, setModuleDraft] = useState<{
+    mainTopic: string;
+    practicalTask: string;
+    expectedOutput: string;
+    estimatedMinutes: number;
+  } | null>(null);
+
   const [newPriorityInput, setNewPriorityInput] = useState('');
+  const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     ensureLogForDate(selectedDate);
   }, [selectedDate, ensureLogForDate]);
 
   const log = getOrCreateDailyLog(state, selectedDate);
-  const stats = getDayTaskStats(log.tasks);
+  const combined = getCombinedDayProgress(state, selectedDate, todayStr);
+  const { dayNumber, roadmapDay } = getRoadmapDayForDate(state, selectedDate);
+  const curriculum = getOrCreateDayCurriculum(state, selectedDate);
+  const habitLog = getOrCreateHabitLog(state, selectedDate);
+  const completionGate = canMarkDayCompleted(state, selectedDate);
+
   const journey = getJourneyDayInfo(
     state.settings.startDate,
     state.settings.targetDays,
@@ -136,11 +182,37 @@ export const ChecklistView: React.FC = () => {
       time: '18:00',
       title: '',
       durationMinutes: 30,
-      category: 'Java',
+      category: 'Python',
       isStudyTask: true,
       alsoSaveToTemplate: false,
     });
     setShowAddForm(false);
+  };
+
+  const handleMarkDayCompleteClick = () => {
+    if (curriculum.dayMarkedCompleted) {
+      setDayMarkedCompleted(selectedDate, false);
+      setStatusFeedback('Day completion unmarked.');
+      return;
+    }
+    const ok = setDayMarkedCompleted(selectedDate, true);
+    if (!ok) {
+      setStatusFeedback(
+        `Cannot mark Day ${dayNumber ?? ''} complete yet: ${completionGate.reasons.join(' & ')}.`
+      );
+    } else {
+      setStatusFeedback('Day verified and marked completed!');
+    }
+  };
+
+  const handleReschedule = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rescheduleTarget || rescheduleTarget === selectedDate) return;
+    rescheduleDayToDate(selectedDate, rescheduleTarget);
+    setShowRescheduleBox(false);
+    setStatusFeedback(
+      `Unfinished learning tasks scheduled onto ${formatShortDate(rescheduleTarget)}.`
+    );
   };
 
   const savedReviewDates = Object.values(state.dailyLogs)
@@ -182,9 +254,19 @@ export const ChecklistView: React.FC = () => {
                 Today
               </span>
             )}
+            {combined.isMissed && (
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                Missed Day
+              </span>
+            )}
+            {curriculum.dayMarkedCompleted && (
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                ✓ Day Completed
+              </span>
+            )}
           </div>
           <h1 className="mt-2.5 text-2xl font-bold tracking-tight text-white">
-            Daily Execution &amp; Review
+            Daily Execution Workspace
           </h1>
           <p className="text-sm text-zinc-400">{formatDisplayDate(selectedDate)}</p>
         </div>
@@ -195,7 +277,7 @@ export const ChecklistView: React.FC = () => {
             type="button"
             onClick={() => setSelectedDate(addDays(selectedDate, -1))}
             aria-label="Previous day"
-            className="p-2 rounded-xl border border-white/[0.12] bg-white/[0.04] text-white hover:bg-white/[0.1] transition-colors cursor-pointer"
+            className="p-2 rounded-xl border border-white/[0.12] bg-white/[0.04] text-white hover:bg-white/[0.1] cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -206,14 +288,14 @@ export const ChecklistView: React.FC = () => {
               value={selectedDate}
               onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
               aria-label="Select date"
-              className="pl-9 pr-3 py-2 rounded-xl border border-white/[0.12] bg-[#0b0b0f] text-white text-sm font-mono-num focus:outline-none focus:border-white/40"
+              className="pl-9 pr-3 py-2 rounded-xl border border-white/[0.12] bg-[#0b0b0f] text-white text-sm font-mono-num"
             />
           </div>
           <button
             type="button"
             onClick={() => setSelectedDate(addDays(selectedDate, 1))}
             aria-label="Next day"
-            className="p-2 rounded-xl border border-white/[0.12] bg-white/[0.04] text-white hover:bg-white/[0.1] transition-colors cursor-pointer"
+            className="p-2 rounded-xl border border-white/[0.12] bg-white/[0.04] text-white hover:bg-white/[0.1] cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -238,70 +320,166 @@ export const ChecklistView: React.FC = () => {
         </div>
       </div>
 
-      {/* Day Summary Strip */}
-      <Card className="p-4 sm:p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-3">
+      {/* Summary & Day Completion Gate */}
+      <Card className="p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-4 text-sm">
             <div>
-              <span className="text-zinc-400">Completion: </span>
-              <strong className="font-mono-num text-lg text-white">
-                {stats.completionPercent}%
+              <span className="text-zinc-400">Day Completion: </span>
+              <strong className="font-mono-num text-xl text-white">
+                {combined.completionPercent}%
               </strong>
             </div>
-            <div className="text-xs sm:text-sm text-zinc-400 font-mono-num">
-              <span className="text-emerald-400 font-medium">
-                {stats.completedCount} done
+            <div className="text-xs sm:text-sm text-zinc-300 font-mono-num">
+              <span>
+                Learning: {combined.curriculumStats.completedLearningTasks}/
+                {combined.curriculumStats.totalLearningTasks}
               </span>
               {' · '}
-              <span className="text-amber-400 font-medium">
-                {stats.partialCount} partial
+              <span>
+                Habits: {combined.habitStats.completedRequiredCount}/
+                {combined.habitStats.totalRequiredCount}
               </span>
               {' · '}
-              <span className="text-rose-400 font-medium">
-                {stats.missedCount} missed
-              </span>
-              {' · '}
-              <span>{stats.pendingCount} pending</span>
+              <span>Study: {formatDuration(combined.studyMinutes)}</span>
             </div>
           </div>
-          <div className="flex items-center gap-2 text-xs sm:text-sm text-zinc-300">
-            <Clock className="w-4 h-4 text-white" />
-            <span>
-              Focused study:{' '}
-              <strong className="font-mono-num text-white">
-                {formatDuration(stats.focusedStudyMinutes)}
-              </strong>{' '}
-              / {formatDuration(stats.plannedStudyMinutes)}
-            </span>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {roadmapDay && !combined.curriculumStats.allLearningDone && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRescheduleTarget(
+                    selectedDate < todayStr ? todayStr : addDays(selectedDate, 1)
+                  );
+                  setShowRescheduleBox((v) => !v);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-white/[0.14] bg-white/[0.04] text-zinc-200 hover:text-white text-xs font-medium cursor-pointer"
+              >
+                <CalendarPlus className="w-3.5 h-3.5" />
+                <span>Reschedule Unfinished</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleMarkDayCompleteClick}
+              disabled={!curriculum.dayMarkedCompleted && !completionGate.canComplete}
+              title={
+                completionGate.canComplete
+                  ? 'Mark day completed'
+                  : completionGate.reasons.join(' | ')
+              }
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+                curriculum.dayMarkedCompleted
+                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 cursor-pointer'
+                  : completionGate.canComplete
+                  ? 'luxury-btn-white cursor-pointer'
+                  : 'bg-white/[0.06] text-zinc-500 border border-white/[0.08] cursor-not-allowed'
+              }`}
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>
+                {curriculum.dayMarkedCompleted
+                  ? 'Day Completed (Undo)'
+                  : 'Mark Day Completed'}
+              </span>
+            </button>
           </div>
         </div>
+
         <ProgressBar
-          percent={stats.completionPercent}
-          colorClass={
-            stats.completionPercent >= 80 ? 'bg-emerald-400' : 'bg-white'
-          }
+          percent={combined.completionPercent}
+          colorClass={combined.completionPercent === 100 ? 'bg-emerald-400' : 'bg-white'}
           heightClass="h-2.5"
         />
+
+        {!curriculum.dayMarkedCompleted && !completionGate.canComplete && (
+          <p className="text-[11px] text-zinc-400 flex items-center gap-1.5">
+            <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span>
+              Day completion unlocks when required tasks finish:{' '}
+              {completionGate.reasons.join(' · ')}
+            </span>
+          </p>
+        )}
+
+        {statusFeedback && (
+          <p className="text-xs text-emerald-300">{statusFeedback}</p>
+        )}
       </Card>
+
+      {/* Reschedule Box */}
+      {showRescheduleBox && (
+        <Card className="p-4 border-white/25 luxury-enter">
+          <form
+            onSubmit={handleReschedule}
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div>
+              <p className="text-sm font-semibold text-white">
+                Reschedule unfinished learning tasks to another date
+              </p>
+              <p className="text-xs text-zinc-400">
+                Adds a catch-up item to your chosen date without marking today as completed.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="date"
+                required
+                value={rescheduleTarget}
+                onChange={(e) => setRescheduleTarget(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-white/[0.14] bg-black text-white text-xs font-mono-num"
+              />
+              <button
+                type="submit"
+                className="luxury-btn-white px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer"
+              >
+                Move
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowRescheduleBox(false)}
+                className="px-3 py-1.5 rounded-xl border border-white/[0.12] text-zinc-400 text-xs cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </Card>
+      )}
 
       {/* Sub-navigation */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-xl p-1 bg-white/[0.05] border border-white/[0.08]">
           <button
             type="button"
+            onClick={() => setSubTab('learning')}
+            className={`px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
+              subTab === 'learning'
+                ? 'bg-white text-black font-semibold shadow-sm'
+                : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Learning &amp; Habits</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setSubTab('schedule')}
-            className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-all cursor-pointer ${
+            className={`px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all cursor-pointer ${
               subTab === 'schedule'
                 ? 'bg-white text-black font-semibold shadow-sm'
                 : 'text-zinc-400 hover:text-white'
             }`}
           >
-            Daily Checklist ({log.tasks.length})
+            Daily Timetable ({log.tasks.length})
           </button>
           <button
             type="button"
             onClick={() => setSubTab('review')}
-            className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
               subTab === 'review'
                 ? 'bg-white text-black font-semibold shadow-sm'
                 : 'text-zinc-400 hover:text-white'
@@ -319,17 +497,485 @@ export const ChecklistView: React.FC = () => {
             className="luxury-btn-white inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Add Task</span>
+            <span>Add Timetable Block</span>
           </button>
         )}
       </div>
 
-      {subTab === 'schedule' ? (
+      {subTab === 'learning' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Left: Structured Daily Curriculum Task */}
+          <div className="lg:col-span-7 space-y-5">
+            {roadmapDay ? (
+              <Card className="p-5 space-y-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-mono-num font-bold px-2.5 py-0.5 rounded-md bg-white text-black">
+                        Day {roadmapDay.dayNumber}
+                      </span>
+                      <span className="text-xs text-zinc-400">
+                        Est. {formatDuration(roadmapDay.estimatedMinutes)}
+                      </span>
+                      {roadmapDay.milestone && (
+                        <span className="text-[11px] px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/25">
+                          Milestone: {roadmapDay.milestone}
+                        </span>
+                      )}
+                    </div>
+                    <h2 className="mt-2 text-lg font-bold text-white">
+                      {roadmapDay.mainTopic}
+                    </h2>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (editingModule) {
+                        setEditingModule(false);
+                      } else {
+                        setModuleDraft({
+                          mainTopic: roadmapDay.mainTopic,
+                          practicalTask: roadmapDay.practicalTask,
+                          expectedOutput: roadmapDay.expectedOutput,
+                          estimatedMinutes: roadmapDay.estimatedMinutes,
+                        });
+                        setEditingModule(true);
+                      }
+                    }}
+                    className="p-2 rounded-lg border border-white/[0.12] text-zinc-300 hover:text-white cursor-pointer"
+                    title="Customize this day's curriculum"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {editingModule && moduleDraft && (
+                  <div className="p-4 rounded-xl border border-white/25 bg-black/70 space-y-3">
+                    <div>
+                      <label className="block text-[11px] text-zinc-400 mb-1">
+                        Main Topic
+                      </label>
+                      <input
+                        type="text"
+                        value={moduleDraft.mainTopic}
+                        onChange={(e) =>
+                          setModuleDraft((d) => d && { ...d, mainTopic: e.target.value })
+                        }
+                        className="w-full px-3 py-1.5 rounded-lg border border-white/[0.14] bg-black text-white text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-zinc-400 mb-1">
+                        Practical Coding Task
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={moduleDraft.practicalTask}
+                        onChange={(e) =>
+                          setModuleDraft(
+                            (d) => d && { ...d, practicalTask: e.target.value }
+                          )
+                        }
+                        className="w-full px-3 py-1.5 rounded-lg border border-white/[0.14] bg-black text-white text-xs"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] text-zinc-400 mb-1">
+                          Expected Output
+                        </label>
+                        <input
+                          type="text"
+                          value={moduleDraft.expectedOutput}
+                          onChange={(e) =>
+                            setModuleDraft(
+                              (d) => d && { ...d, expectedOutput: e.target.value }
+                            )
+                          }
+                          className="w-full px-3 py-1.5 rounded-lg border border-white/[0.14] bg-black text-white text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-zinc-400 mb-1">
+                          Est. Minutes
+                        </label>
+                        <input
+                          type="number"
+                          min={15}
+                          value={moduleDraft.estimatedMinutes}
+                          onChange={(e) =>
+                            setModuleDraft(
+                              (d) =>
+                                d && { ...d, estimatedMinutes: Number(e.target.value) }
+                            )
+                          }
+                          className="w-full px-3 py-1.5 rounded-lg border border-white/[0.14] bg-black text-white text-xs font-mono-num"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingModule(false)}
+                        className="px-3 py-1 rounded-lg border border-white/[0.12] text-xs text-zinc-300 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updateRoadmapDay(roadmapDay.dayNumber, moduleDraft);
+                          setEditingModule(false);
+                        }}
+                        className="luxury-btn-white px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer"
+                      >
+                        Save Topic Edits
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Learning Objectives */}
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Learning Objectives
+                  </p>
+                  <ul className="space-y-1 text-xs text-zinc-300">
+                    {roadmapDay.learningObjectives.map((obj, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-white shrink-0" />
+                        <span>{obj}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {/* Subtopics Checkboxes */}
+                <div className="space-y-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Detailed Subtopics
+                  </p>
+                  <div className="divide-y divide-white/[0.06] border border-white/[0.08] rounded-xl overflow-hidden">
+                    {roadmapDay.subtopics.map((sub, idx) => {
+                      const checked = Boolean(curriculum.subtopicsCompleted[idx]);
+                      return (
+                        <button
+                          key={`${sub}-${idx}`}
+                          type="button"
+                          onClick={() => toggleSubtopic(selectedDate, idx)}
+                          className="w-full text-left px-3.5 py-2.5 flex items-start gap-3 hover:bg-white/[0.03] transition-colors cursor-pointer"
+                        >
+                          <span
+                            className={`mt-0.5 h-4 w-4 rounded border flex items-center justify-center shrink-0 transition-all ${
+                              checked
+                                ? 'bg-white border-white text-black luxury-check-active'
+                                : 'border-white/25'
+                            }`}
+                          >
+                            {checked && <Check className="w-3 h-3 stroke-[2.5]" />}
+                          </span>
+                          <span
+                            className={`text-xs sm:text-sm ${
+                              checked ? 'line-through text-zinc-500' : 'text-zinc-100'
+                            }`}
+                          >
+                            {sub}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Practical Coding Task & Expected Output */}
+                <div className="rounded-xl border border-white/[0.14] bg-white/[0.03] p-4 space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => togglePracticalTask(selectedDate)}
+                    className="w-full text-left flex items-start gap-3 cursor-pointer"
+                  >
+                    <span
+                      className={`mt-0.5 h-5 w-5 rounded-md border flex items-center justify-center shrink-0 transition-all ${
+                        curriculum.practicalCompleted
+                          ? 'bg-emerald-400 border-emerald-400 text-black luxury-check-active'
+                          : 'border-white/30'
+                      }`}
+                    >
+                      {curriculum.practicalCompleted && (
+                        <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                      )}
+                    </span>
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                        Practical Coding Task
+                      </p>
+                      <p
+                        className={`mt-1 text-sm font-medium ${
+                          curriculum.practicalCompleted
+                            ? 'line-through text-zinc-500'
+                            : 'text-white'
+                        }`}
+                      >
+                        {roadmapDay.practicalTask}
+                      </p>
+                    </div>
+                  </button>
+
+                  <div className="pl-8 text-xs text-zinc-300">
+                    <strong className="text-white">Expected Output:</strong>{' '}
+                    {roadmapDay.expectedOutput}
+                  </div>
+
+                  {roadmapDay.resourceLinks.length > 0 && (
+                    <div className="pl-8 flex flex-wrap gap-2 pt-1">
+                      {roadmapDay.resourceLinks.map((res) => (
+                        <a
+                          key={res.url}
+                          href={res.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-lg bg-white/[0.06] border border-white/[0.1] text-zinc-200 hover:text-white"
+                        >
+                          <span>{res.label}</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Actual Time + Personal Notes */}
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1">
+                  <div className="sm:col-span-8">
+                    <label className="block text-xs font-medium text-zinc-300 mb-1">
+                      Personal Notes for Day {roadmapDay.dayNumber}
+                    </label>
+                    <textarea
+                      rows={3}
+                      placeholder="Key concepts, commands, errors solved, or questions to revisit..."
+                      value={curriculum.notes}
+                      onChange={(e) =>
+                        updateCurriculumNotes(selectedDate, e.target.value)
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-white/[0.12] bg-black text-white text-xs focus:outline-none focus:border-white/40"
+                    />
+                  </div>
+                  <div className="sm:col-span-4">
+                    <label className="block text-xs font-medium text-zinc-300 mb-1">
+                      Actual Study Minutes
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      placeholder={String(roadmapDay.estimatedMinutes)}
+                      value={curriculum.actualMinutes ?? ''}
+                      onChange={(e) =>
+                        updateCurriculumActualMinutes(
+                          selectedDate,
+                          e.target.value === '' ? undefined : Number(e.target.value)
+                        )
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-white/[0.12] bg-black text-white text-xs font-mono-num"
+                    />
+                    <p className="mt-1 text-[11px] text-zinc-500">
+                      Auto-saved per date
+                    </p>
+                  </div>
+                </div>
+              </Card>
+            ) : (
+              <Card className="p-5">
+                <h2 className="text-base font-semibold text-white">
+                  Outside 90-Day Curriculum Window
+                </h2>
+                <p className="mt-1 text-xs text-zinc-400">
+                  Day 1 begins {formatShortDate(state.settings.startDate)}. You can still log habits, daily timetable tasks, or jump to Day 1.
+                </p>
+              </Card>
+            )}
+
+            {/* Rescheduled Catch-up Items on this date */}
+            {curriculum.rescheduledItems.length > 0 && (
+              <Card className="p-5 space-y-3 border-amber-500/30">
+                <h3 className="text-sm font-semibold text-amber-300">
+                  Rescheduled Catch-Up Tasks ({curriculum.rescheduledItems.length})
+                </h3>
+                <div className="space-y-2">
+                  {curriculum.rescheduledItems.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => toggleRescheduledItem(selectedDate, item.id)}
+                      className="w-full text-left p-3 rounded-xl border border-white/[0.08] bg-white/[0.02] flex items-start gap-3 cursor-pointer"
+                    >
+                      <span
+                        className={`mt-0.5 h-4 w-4 rounded border flex items-center justify-center shrink-0 ${
+                          item.completed
+                            ? 'bg-white border-white text-black'
+                            : 'border-white/30'
+                        }`}
+                      >
+                        {item.completed && <Check className="w-3 h-3 stroke-[2.5]" />}
+                      </span>
+                      <div>
+                        <p
+                          className={`text-xs font-semibold ${
+                            item.completed ? 'line-through text-zinc-500' : 'text-white'
+                          }`}
+                        >
+                          {item.title}
+                        </p>
+                        <p className="text-[11px] text-zinc-400 mt-0.5">
+                          {item.practicalTask}
+                        </p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </Card>
+            )}
+          </div>
+
+          {/* Right: 7 Daily Parallel Habits */}
+          <Card className="lg:col-span-5 p-5 space-y-4 h-fit">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-semibold text-white">
+                  Daily Parallel Habits
+                </h2>
+                <p className="text-xs text-zinc-400">
+                  Independently tracked every day
+                </p>
+              </div>
+              <span className="text-xs font-mono-num px-2.5 py-0.5 rounded-full bg-white text-black font-semibold">
+                {combined.habitStats.completedRequiredCount}/
+                {combined.habitStats.totalRequiredCount}
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              {HABIT_DEFINITIONS.map((def) => {
+                const entry = habitLog.habits[def.key];
+                const isPreStartSql =
+                  def.startsAtDay !== undefined &&
+                  (dayNumber ?? 0) < def.startsAtDay;
+
+                return (
+                  <div
+                    key={def.key}
+                    className={`p-3.5 rounded-xl border space-y-2.5 ${
+                      entry.completed
+                        ? 'border-white/30 bg-white/[0.05]'
+                        : 'border-white/[0.08] bg-white/[0.02]'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => toggleHabit(selectedDate, def.key)}
+                        className="flex items-start gap-2.5 text-left flex-1 cursor-pointer"
+                      >
+                        <span
+                          className={`mt-0.5 h-4 w-4 rounded border flex items-center justify-center shrink-0 transition-all ${
+                            entry.completed
+                              ? 'bg-white border-white text-black luxury-check-active'
+                              : 'border-white/30'
+                          }`}
+                        >
+                          {entry.completed && <Check className="w-3 h-3 stroke-[2.5]" />}
+                        </span>
+                        <div>
+                          <p
+                            className={`text-sm font-medium ${
+                              entry.completed ? 'line-through text-zinc-400' : 'text-white'
+                            }`}
+                          >
+                            {def.title}
+                          </p>
+                          <p className="text-[11px] text-zinc-400">
+                            {def.targetSummary}
+                          </p>
+                        </div>
+                      </button>
+
+                      {isPreStartSql && (
+                        <span className="text-[10px] px-2 py-0.5 rounded-md bg-white/[0.06] text-zinc-400 shrink-0">
+                          From Day {def.startsAtDay}
+                        </span>
+                      )}
+                      {def.weeklyTarget && (
+                        <span className="text-[10px] font-mono-num px-2 py-0.5 rounded-md bg-white/[0.06] text-zinc-300 shrink-0">
+                          {combined.habitStats.javaWeekCount}/{def.weeklyTarget} wk
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pl-6">
+                      <div>
+                        <label className="block text-[10px] text-zinc-500 mb-0.5">
+                          Minutes
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={entry.minutesSpent}
+                          onChange={(e) =>
+                            updateHabitEntry(selectedDate, def.key, {
+                              minutesSpent: Math.max(0, Number(e.target.value) || 0),
+                            })
+                          }
+                          className="w-full px-2 py-1 rounded-lg border border-white/[0.1] bg-black text-white text-xs font-mono-num"
+                        />
+                      </div>
+                      {def.countLabel ? (
+                        <div>
+                          <label className="block text-[10px] text-zinc-500 mb-0.5">
+                            {def.countLabel}
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={entry.countValue ?? 0}
+                            onChange={(e) =>
+                              updateHabitEntry(selectedDate, def.key, {
+                                countValue: Math.max(0, Number(e.target.value) || 0),
+                              })
+                            }
+                            className="w-full px-2 py-1 rounded-lg border border-white/[0.1] bg-black text-white text-xs font-mono-num"
+                          />
+                        </div>
+                      ) : (
+                        <div>
+                          <label className="block text-[10px] text-zinc-500 mb-0.5">
+                            Quick Note
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="Topic / notes..."
+                            value={entry.notes}
+                            onChange={(e) =>
+                              updateHabitEntry(selectedDate, def.key, {
+                                notes: e.target.value,
+                              })
+                            }
+                            className="w-full px-2 py-1 rounded-lg border border-white/[0.1] bg-black text-white text-xs"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+        </div>
+      ) : subTab === 'schedule' ? (
         <>
           {showAddForm && (
             <Card className="p-4 sm:p-5 border-white/25 luxury-enter">
               <h3 className="text-sm font-semibold text-white mb-3">
-                Add Task for {formatShortDate(selectedDate)}
+                Add Timetable Block for {formatShortDate(selectedDate)}
               </h3>
               <form onSubmit={handleAddTask} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-2">
@@ -351,7 +997,7 @@ export const ChecklistView: React.FC = () => {
                   <input
                     type="text"
                     required
-                    placeholder="e.g., Spring Boot Mock Practice"
+                    placeholder="e.g., FastAPI Testing Practice"
                     value={newTask.title}
                     onChange={(e) => setNewTask((p) => ({ ...p, title: e.target.value }))}
                     className="w-full px-3 py-2 rounded-lg border border-white/[0.12] bg-black text-white text-sm"
@@ -440,11 +1086,10 @@ export const ChecklistView: React.FC = () => {
             </Card>
           )}
 
-          {/* Task List */}
           <Card className="divide-y divide-white/[0.06] overflow-hidden">
             {log.tasks.length === 0 ? (
               <div className="p-8 text-center text-sm text-zinc-400">
-                No tasks scheduled for this date. Click &ldquo;Add Task&rdquo; to create one.
+                No tasks scheduled for this date. Click &ldquo;Add Timetable Block&rdquo; to create one.
               </div>
             ) : (
               log.tasks.map((task) => {
@@ -560,7 +1205,9 @@ export const ChecklistView: React.FC = () => {
                                 : 'border-white/25 hover:border-white/60'
                             }`}
                           >
-                            {task.status === 'completed' && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
+                            {task.status === 'completed' && (
+                              <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                            )}
                             {task.status === 'partial' && (
                               <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
                             )}
@@ -634,7 +1281,6 @@ export const ChecklistView: React.FC = () => {
                               setExpandedTaskId(isExpanded ? null : task.id)
                             }
                             aria-label="Toggle task notes"
-                            title="Notes & actual duration"
                             className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
                               isExpanded || task.notes
                                 ? 'border-white/40 text-white bg-white/[0.08]'
@@ -655,7 +1301,7 @@ export const ChecklistView: React.FC = () => {
                             type="button"
                             onClick={() => deleteTaskFromDate(selectedDate, task.id)}
                             aria-label="Delete task"
-                            className="p-1.5 rounded-lg border border-white/[0.1] text-zinc-400 hover:text-rose-400 hover:border-rose-500/40 cursor-pointer"
+                            className="p-1.5 rounded-lg border border-white/[0.1] text-zinc-400 hover:text-rose-400 cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -683,7 +1329,7 @@ export const ChecklistView: React.FC = () => {
                         </div>
                         <div className="sm:col-span-3">
                           <label className="block text-[11px] font-medium text-zinc-400 mb-1">
-                            Actual Minutes (optional)
+                            Actual Minutes
                           </label>
                           <input
                             type="number"
@@ -708,10 +1354,6 @@ export const ChecklistView: React.FC = () => {
               })
             )}
           </Card>
-
-          <p className="text-xs text-zinc-500">
-            Edits here apply only to {formatShortDate(selectedDate)} unless you save to the future schedule template. Past days remain preserved.
-          </p>
         </>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -722,27 +1364,38 @@ export const ChecklistView: React.FC = () => {
               </h2>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
                 <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-3">
-                  <p className="text-[11px] text-emerald-300 font-medium">Tasks Completed</p>
+                  <p className="text-[11px] text-emerald-300 font-medium">
+                    Learning Done
+                  </p>
                   <p className="text-xl font-bold font-mono-num mt-0.5 text-emerald-300">
-                    {stats.completedCount}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-rose-500/10 border border-rose-500/20 p-3">
-                  <p className="text-[11px] text-rose-300 font-medium">Tasks Missed</p>
-                  <p className="text-xl font-bold font-mono-num mt-0.5 text-rose-300">
-                    {stats.missedCount}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3">
-                  <p className="text-[11px] text-amber-300 font-medium">Partial Tasks</p>
-                  <p className="text-xl font-bold font-mono-num mt-0.5 text-amber-300">
-                    {stats.partialCount}
+                    {combined.curriculumStats.completedLearningTasks}/
+                    {combined.curriculumStats.totalLearningTasks}
                   </p>
                 </div>
                 <div className="rounded-xl bg-white/[0.06] border border-white/[0.12] p-3">
-                  <p className="text-[11px] text-zinc-300 font-medium">Focused Study</p>
+                  <p className="text-[11px] text-zinc-300 font-medium">
+                    Habits Done
+                  </p>
                   <p className="text-xl font-bold font-mono-num mt-0.5 text-white">
-                    {formatDuration(stats.focusedStudyMinutes)}
+                    {combined.habitStats.completedRequiredCount}/
+                    {combined.habitStats.totalRequiredCount}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-rose-500/10 border border-rose-500/20 p-3">
+                  <p className="text-[11px] text-rose-300 font-medium">
+                    Schedule Missed
+                  </p>
+                  <p className="text-xl font-bold font-mono-num mt-0.5 text-rose-300">
+                    {combined.scheduleStats.missedCount}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-white/[0.06] border border-white/[0.12] p-3">
+                  <p className="text-[11px] text-zinc-300 font-medium flex items-center gap-1">
+                    <Clock className="w-3 h-3" />
+                    <span>Focused Study</span>
+                  </p>
+                  <p className="text-xl font-bold font-mono-num mt-0.5 text-white">
+                    {formatDuration(combined.studyMinutes)}
                   </p>
                 </div>
               </div>
@@ -754,12 +1407,12 @@ export const ChecklistView: React.FC = () => {
                   </label>
                   <textarea
                     rows={3}
-                    placeholder="Key Java concepts, DSA patterns, SQL queries, or insights..."
+                    placeholder="Key Python, ML, FastAPI, RAG, or LangGraph concepts mastered today..."
                     value={log.review.learnedToday}
                     onChange={(e) =>
                       updateDailyReview(selectedDate, { learnedToday: e.target.value })
                     }
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-white/[0.12] bg-black text-white text-sm focus:outline-none focus:border-white/40"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-white/[0.12] bg-black text-white text-sm"
                   />
                 </div>
 
@@ -776,7 +1429,7 @@ export const ChecklistView: React.FC = () => {
                         biggestDifficulty: e.target.value,
                       })
                     }
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-white/[0.12] bg-black text-white text-sm focus:outline-none focus:border-white/40"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-white/[0.12] bg-black text-white text-sm"
                   />
                 </div>
 
@@ -791,7 +1444,7 @@ export const ChecklistView: React.FC = () => {
                     onChange={(e) =>
                       updateDailyReview(selectedDate, { improveTomorrow: e.target.value })
                     }
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-white/[0.12] bg-black text-white text-sm focus:outline-none focus:border-white/40"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-white/[0.12] bg-black text-white text-sm"
                   />
                 </div>
 
