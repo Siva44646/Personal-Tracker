@@ -172,6 +172,8 @@ alter table public.user_english_logs enable row level security;
 alter table public.user_fitness_logs enable row level security;
 alter table public.user_job_applications enable row level security;
 
+grant usage on schema public to authenticated;
+
 do $$
 declare
   tbl text;
@@ -187,6 +189,7 @@ declare
   ];
 begin
   foreach tbl in array tables loop
+    execute format('grant select, insert, update, delete on public.%I to authenticated;', tbl);
     execute format('drop policy if exists "Users manage own %1$s" on public.%1$s;', tbl);
     execute format(
       'create policy "Users manage own %1$s" on public.%1$s for all using (auth.uid() = user_id) with check (auth.uid() = user_id);',
