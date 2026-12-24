@@ -15,7 +15,7 @@ import {
   UserCircle2,
   X,
 } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTracker } from '../context/TrackerContext';
 import type { NavTab } from '../types/tracker';
 import { getJourneyDayInfo } from '../utils/date';
@@ -112,6 +112,14 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     signOut,
   } = useTracker();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setMobileMenuOpen(false);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const journey = getJourneyDayInfo(
     state.settings.startDate,

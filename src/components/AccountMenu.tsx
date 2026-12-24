@@ -43,6 +43,15 @@ export const AccountMenu: React.FC<{ showEmail?: boolean }> = ({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [open]);
 
+  useEffect(() => {
+    const handlePopState = () => {
+      setOpen(false);
+      setEditingName(false);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
   if (!user) return null;
 
   const dotColor =

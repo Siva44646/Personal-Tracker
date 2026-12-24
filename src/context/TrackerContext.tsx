@@ -63,6 +63,14 @@ import {
   sortTasksByTime,
   syncTemplateToDailyLog,
 } from '../utils/trackerEngine';
+import {
+  type AppRouteState,
+  buildRouteUrl,
+  type ChecklistSection,
+  createHistoryRouteState,
+  isHistoryRouteState,
+  parseRouteFromSearchAndState,
+} from '../utils/navigation';
 
 const MIGRATION_FLAG_PREFIX = 'ascend90_migrated_user_';
 
@@ -73,6 +81,8 @@ interface TrackerContextValue {
   setSelectedDate: (date: string) => void;
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
+  checklistSection: ChecklistSection;
+  setChecklistSection: (section: ChecklistSection) => void;
 
   // Auth & Cloud Sync
   isCloudConfigured: boolean;
@@ -219,8 +229,148 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
   const stateRef = useRef<AppState>(state);
 
   const [todayStr, setTodayStr] = useState<string>(() => getTodayDateStr());
-  const [selectedDate, setSelectedDate] = useState<string>(() => getTodayDateStr());
-  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [initialRoute] = useState<AppRouteState>(() => {
+    const fallbackToday = getTodayDateStr();
+    return typeof window !== 'undefined'
+      ? parseRouteFromSearchAndState(
+          window.location.search,
+          window.history.state,
+          fallbackToday
+        )
+      : { tab: 'dashboard', date: fallbackToday, section: 'learning' };
+  });
+
+  const [selectedDate, setSelectedDateState] = useState<string>(initialRoute.date);
+  const [activeTab, setActiveTabState] = useState<NavTab>(initialRoute.tab);
+  const [checklistSection, setChecklistSectionState] = useState<ChecklistSection>(
+    initialRoute.section
+  );
+  const routeRef = useRef<AppRouteState>(initialRoute);
+
+  const setSelectedDate = useCallback(
+    (nextDate: string) => {
+      const nextRoute: AppRouteState = {
+        ...routeRef.current,
+        date: nextDate,
+      };
+      routeRef.current = nextRoute;
+      setSelectedDateState(nextDate);
+
+      if (typeof window !== 'undefined' && nextRoute.tab === 'checklist') {
+        window.history.replaceState(
+          createHistoryRouteState(nextRoute),
+          '',
+          buildRouteUrl(nextRoute, window.location.href, todayStr)
+        );
+      }
+    },
+    [todayStr]
+  );
+
+  const setActiveTab = useCallback(
+    (nextTab: NavTab) => {
+      if (nextTab === routeRef.current.tab) return;
+      const nextRoute: AppRouteState = {
+        ...routeRef.current,
+        tab: nextTab,
+        section: nextTab === 'checklist' ? 'learning' : routeRef.current.section,
+      };
+      routeRef.current = nextRoute;
+      setActiveTabState(nextRoute.tab);
+      if (nextTab === 'checklist') {
+        setChecklistSectionState('learning');
+      }
+
+      if (typeof window !== 'undefined') {
+        window.history.pushState(
+          createHistoryRouteState(nextRoute),
+          '',
+          buildRouteUrl(nextRoute, window.location.href, todayStr)
+        );
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    },
+    [todayStr]
+  );
+
+  const setChecklistSection = useCallback(
+    (nextSection: ChecklistSection) => {
+      if (
+        routeRef.current.tab === 'checklist' &&
+        routeRef.current.section === nextSection
+      ) {
+        return;
+      }
+      const nextRoute: AppRouteState = {
+        ...routeRef.current,
+        tab: 'checklist',
+        section: nextSection,
+      };
+      routeRef.current = nextRoute;
+      setActiveTabState('checklist');
+      setChecklistSectionState(nextSection);
+
+      if (typeof window !== 'undefined') {
+        window.history.pushState(
+          createHistoryRouteState(nextRoute),
+          '',
+          buildRouteUrl(nextRoute, window.location.href, todayStr)
+        );
+      }
+    },
+    [todayStr]
+  );
+
+  // Seed initial browser history entry and handle Android/browser back (popstate)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const current = routeRef.current;
+
+    if (!isHistoryRouteState(window.history.state)) {
+      if (current.tab !== 'dashboard') {
+        const rootRoute: AppRouteState = {
+          tab: 'dashboard',
+          date: todayStr,
+          section: 'learning',
+        };
+        window.history.replaceState(
+          createHistoryRouteState(rootRoute),
+          '',
+          buildRouteUrl(rootRoute, window.location.href, todayStr)
+        );
+        window.history.pushState(
+          createHistoryRouteState(current),
+          '',
+          buildRouteUrl(current, window.location.href, todayStr)
+        );
+      } else {
+        window.history.replaceState(
+          createHistoryRouteState(current),
+          '',
+          buildRouteUrl(current, window.location.href, todayStr)
+        );
+      }
+    }
+  }, [todayStr]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePopState = (event: PopStateEvent) => {
+      const nextRoute = parseRouteFromSearchAndState(
+        window.location.search,
+        event.state,
+        todayStr
+      );
+      routeRef.current = nextRoute;
+      setSelectedDateState(nextRoute.date);
+      setActiveTabState(nextRoute.tab);
+      setChecklistSectionState(nextRoute.section);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [todayStr]);
 
   const [user, setUser] = useState<User | null>(null);
   const userRef = useRef<User | null>(null);
@@ -600,7 +750,23 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
     setUser(null);
     setSyncError(null);
     setSyncStatus('synced');
-  }, []);
+    const resetRoute: AppRouteState = {
+      tab: 'dashboard',
+      date: todayStr,
+      section: 'learning',
+    };
+    routeRef.current = resetRoute;
+    setSelectedDateState(resetRoute.date);
+    setActiveTabState(resetRoute.tab);
+    setChecklistSectionState(resetRoute.section);
+    if (typeof window !== 'undefined') {
+      window.history.replaceState(
+        createHistoryRouteState(resetRoute),
+        '',
+        buildRouteUrl(resetRoute, window.location.href, todayStr)
+      );
+    }
+  }, [todayStr]);
 
   const syncNow = useCallback(async () => {
     const authUser = userRef.current;
@@ -1724,6 +1890,8 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
       setSelectedDate,
       activeTab,
       setActiveTab,
+      checklistSection,
+      setChecklistSection,
       isCloudConfigured: isSupabaseConfigured,
       user,
       authLoading,
@@ -1790,7 +1958,11 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
       state,
       todayStr,
       selectedDate,
+      setSelectedDate,
       activeTab,
+      setActiveTab,
+      checklistSection,
+      setChecklistSection,
       user,
       authLoading,
       hydratingCloud,

@@ -86,9 +86,10 @@ export const ChecklistView: React.FC = () => {
     updateRoadmapDay,
     toggleHabit,
     updateHabitEntry,
+    checklistSection: subTab,
+    setChecklistSection: setSubTab,
   } = useTracker();
 
-  const [subTab, setSubTab] = useState<'learning' | 'schedule' | 'review'>('learning');
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<{
