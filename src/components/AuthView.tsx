@@ -8,6 +8,7 @@ import {
   Loader2,
   Lock,
   Mail,
+  User,
 } from 'lucide-react';
 import React, { useState } from 'react';
 import { useTracker } from '../context/TrackerContext';
@@ -23,6 +24,7 @@ export const AuthView: React.FC = () => {
   } = useTracker();
 
   const [mode, setMode] = useState<'login' | 'signup' | 'reset'>('login');
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -52,7 +54,11 @@ export const AuthView: React.FC = () => {
           setError('Password must be at least 6 characters.');
           return;
         }
-        const res = await signUpWithEmail(email.trim(), password);
+        const res = await signUpWithEmail(
+          email.trim(),
+          password,
+          username.trim() || undefined
+        );
         if (res.error) {
           setError(res.error);
         } else if (res.needsEmailVerification) {
@@ -201,6 +207,25 @@ VITE_SUPABASE_ANON_KEY=YOUR_ANON_OR_PUBLISHABLE_KEY`}
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
+              {mode === 'signup' && (
+                <div>
+                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    Username
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      autoComplete="username"
+                      placeholder="e.g., Siva"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-white/[0.14] bg-black text-white text-sm focus:outline-none focus:border-white/40"
+                    />
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-medium text-zinc-300 mb-1.5">
                   Email Address

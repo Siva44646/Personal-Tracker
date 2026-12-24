@@ -12,6 +12,7 @@ import {
   Menu,
   MessageSquare,
   Settings,
+  UserCircle2,
   X,
 } from 'lucide-react';
 import React, { useState } from 'react';
@@ -101,7 +102,15 @@ const NAV_ITEMS: NavItem[] = [
 const MOBILE_PRIMARY_TABS: NavTab[] = ['dashboard', 'checklist', 'calendar', 'projects'];
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { state, todayStr, activeTab, setActiveTab, user, signOut } = useTracker();
+  const {
+    state,
+    todayStr,
+    activeTab,
+    setActiveTab,
+    user,
+    displayUsername,
+    signOut,
+  } = useTracker();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const journey = getJourneyDayInfo(
@@ -187,10 +196,18 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           </div>
 
           {user && (
-            <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl bg-white/[0.02] border border-white/[0.06]">
-              <span className="text-[11px] text-zinc-300 truncate" title={user.email}>
-                {user.email}
-              </span>
+            <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/[0.025] border border-white/[0.08]">
+              <div className="flex items-center gap-2 min-w-0">
+                <UserCircle2 className="w-4 h-4 text-zinc-300 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-white truncate">
+                    {displayUsername}
+                  </p>
+                  <p className="text-[10px] text-zinc-400 truncate" title={user.email}>
+                    {user.email}
+                  </p>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => void signOut()}
@@ -239,15 +256,56 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         <div className="lg:hidden fixed inset-0 z-40 bg-black/80 backdrop-blur-md">
           <div className="luxury-enter absolute right-0 top-0 bottom-0 w-72 bg-[#070709] border-l border-white/[0.1] p-4 flex flex-col">
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
-              <span className="font-semibold text-sm text-white">Navigation</span>
+              <span className="font-semibold text-sm text-white">Menu</span>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close navigation menu"
                 className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {user && (
+              <div className="mt-3 rounded-2xl border border-white/[0.1] bg-white/[0.03] p-3 space-y-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="h-9 w-9 rounded-full bg-white text-black flex items-center justify-center shrink-0">
+                    <UserCircle2 className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-white truncate">
+                      {displayUsername}
+                    </p>
+                    <p className="text-[11px] text-zinc-400 truncate">
+                      {user.email}
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTab('settings')}
+                    className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl border border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.09] text-[11px] font-medium text-white cursor-pointer"
+                  >
+                    <UserCircle2 className="w-3.5 h-3.5" />
+                    <span>Profile</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      void signOut();
+                    }}
+                    className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl border border-rose-500/35 bg-rose-500/10 text-[11px] font-semibold text-rose-200 cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Logout</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="mt-3 space-y-1 flex-1 overflow-y-auto">
               {NAV_ITEMS.map((item) => {
                 const isActive = activeTab === item.id;
@@ -268,24 +326,6 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 );
               })}
             </div>
-            {user && (
-              <div className="pt-3 mt-3 border-t border-white/[0.08] space-y-2">
-                <p className="text-[11px] text-zinc-400 truncate px-1">
-                  {user.email}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    void signOut();
-                  }}
-                  className="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border border-rose-500/35 bg-rose-500/10 text-rose-200 text-xs font-semibold cursor-pointer"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Sign Out</span>
-                </button>
-              </div>
-            )}
           </div>
         </div>
       )}

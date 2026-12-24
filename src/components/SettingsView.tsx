@@ -40,6 +40,8 @@ export const SettingsView: React.FC = () => {
   const {
     state,
     user,
+    displayUsername,
+    updateUsername,
     lastSyncedAt,
     syncError,
     syncNow,
@@ -190,7 +192,8 @@ export const SettingsView: React.FC = () => {
               <SyncStatusBadge />
             </div>
             <p className="text-xs text-zinc-300">
-              Signed in as <strong className="text-white">{user.email}</strong>
+              Signed in as <strong className="text-white">{displayUsername}</strong>{' '}
+              <span className="text-zinc-500">({user.email})</span>
             </p>
             <p className="text-[11px] text-zinc-500 font-mono-num">
               User ID: {user.id}
@@ -234,12 +237,13 @@ export const SettingsView: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
               <label className="block text-xs font-medium text-zinc-300 mb-1">
-                Your Name
+                Username (Welcome Greeting)
               </label>
               <input
                 type="text"
                 value={state.settings.userName}
-                onChange={(e) => updateSettings({ userName: e.target.value })}
+                onChange={(e) => updateUsername(e.target.value)}
+                placeholder="e.g., Siva"
                 className="w-full px-3 py-2 rounded-xl border border-white/[0.12] bg-black text-white text-sm"
               />
             </div>

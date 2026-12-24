@@ -13,6 +13,7 @@ import { LearningTrackerView } from './components/LearningTrackerView';
 import { ProjectsView } from './components/ProjectsView';
 import { SettingsView } from './components/SettingsView';
 import { WeeklyReportView } from './components/WeeklyReportView';
+import { WelcomeSplash } from './components/WelcomeSplash';
 import { TrackerProvider, useTracker } from './context/TrackerContext';
 
 const ActivePage: React.FC = () => {
@@ -56,6 +57,9 @@ const ActivePage: React.FC = () => {
 
 const AppShell: React.FC = () => {
   const { isCloudConfigured, user, authLoading, hydratingCloud } = useTracker();
+  const [welcomedForUserId, setWelcomedForUserId] = React.useState<string | null>(
+    null
+  );
 
   if (authLoading || hydratingCloud) {
     return (
@@ -74,10 +78,17 @@ const AppShell: React.FC = () => {
     return <AuthView />;
   }
 
+  const showWelcome = welcomedForUserId !== user.id;
+
   return (
-    <Layout>
-      <ActivePage />
-    </Layout>
+    <>
+      <Layout>
+        <ActivePage />
+      </Layout>
+      {showWelcome && (
+        <WelcomeSplash onFinish={() => setWelcomedForUserId(user.id)} />
+      )}
+    </>
   );
 };
 

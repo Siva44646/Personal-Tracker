@@ -47,6 +47,7 @@ export const DashboardView: React.FC = () => {
   const {
     state,
     todayStr,
+    displayUsername,
     setSelectedDate,
     setActiveTab,
     toggleSubtopic,
@@ -128,9 +129,14 @@ export const DashboardView: React.FC = () => {
               {scheduledTodayText}
             </span>
           </div>
-          <h1 className="mt-3 text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            AI Application Developer Command Center
-          </h1>
+          <div className="mt-3 luxury-welcome-title">
+            <p className="text-xs font-medium uppercase tracking-[0.18em] text-zinc-400">
+              Welcome, <span className="text-white font-semibold">{displayUsername}</span>
+            </p>
+            <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-white">
+              AI Application Developer Command Center
+            </h1>
+          </div>
           <p className="mt-1 text-sm text-zinc-400">
             Today: {formatDisplayDate(todayStr)} · Target Roles: {TARGET_ROLES.slice(0, 3).join(' · ')}
           </p>

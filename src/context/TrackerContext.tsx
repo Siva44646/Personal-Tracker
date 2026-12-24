@@ -88,12 +88,15 @@ interface TrackerContextValue {
   ) => Promise<{ error: string | null }>;
   signUpWithEmail: (
     email: string,
-    password: string
+    password: string,
+    username?: string
   ) => Promise<{ error: string | null; needsEmailVerification?: boolean }>;
   sendPasswordReset: (email: string) => Promise<{ error: string | null }>;
   resendConfirmationEmail: (email: string) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
   syncNow: () => Promise<void>;
+  displayUsername: string;
+  updateUsername: (username: string) => void;
 
   // Settings
   updateSettings: (patch: Partial<TrackerSettings>) => void;
@@ -343,23 +346,57 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
           const migrationKey = `${MIGRATION_FLAG_PREFIX}${authUser.id}`;
           const alreadyMigrated = window.localStorage.getItem(migrationKey) === '1';
           const localSnapshot = defaultStorageAdapter.load();
+          const metaUsername =
+            typeof authUser.user_metadata?.username === 'string'
+              ? authUser.user_metadata.username.trim()
+              : '';
 
           if (!cloud.exists) {
-            await pushFullStateToCloud(authUser.id, localSnapshot);
+            const initialLocal =
+              metaUsername &&
+              (!localSnapshot.settings.userName.trim() ||
+                localSnapshot.settings.userName.trim() === 'Developer')
+                ? {
+                    ...localSnapshot,
+                    settings: {
+                      ...localSnapshot.settings,
+                      userName: metaUsername,
+                    },
+                  }
+                : localSnapshot;
+            await pushFullStateToCloud(authUser.id, initialLocal);
             window.localStorage.setItem(migrationKey, '1');
-            setState(localSnapshot);
+            setState(initialLocal);
           } else if (
             isInitialLogin &&
             !alreadyMigrated &&
             hasMeaningfulProgress(localSnapshot)
           ) {
             const merged = mergeStatesPreservingProgress(cloud.state, localSnapshot);
-            await pushFullStateToCloud(authUser.id, merged);
+            const finalMerged =
+              metaUsername &&
+              (!merged.settings.userName.trim() ||
+                merged.settings.userName.trim() === 'Developer')
+                ? {
+                    ...merged,
+                    settings: { ...merged.settings, userName: metaUsername },
+                  }
+                : merged;
+            await pushFullStateToCloud(authUser.id, finalMerged);
             window.localStorage.setItem(migrationKey, '1');
-            setState(merged);
+            setState(finalMerged);
           } else {
+            const finalCloud =
+              metaUsername &&
+              (!cloud.state.settings.userName.trim() ||
+                cloud.state.settings.userName.trim() === 'Developer')
+                ? {
+                    ...cloud.state,
+                    settings: { ...cloud.state.settings, userName: metaUsername },
+                  }
+                : cloud.state;
             window.localStorage.setItem(migrationKey, '1');
-            setState(cloud.state);
+            setState(finalCloud);
           }
 
           hasPendingDirtyRef.current = false;
@@ -498,19 +535,30 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
     return { error: error ? error.message : null };
   }, []);
 
-  const signUpWithEmail = useCallback(async (email: string, password: string) => {
-    if (!supabase) return { error: 'Supabase is not configured.' };
-    const { data, error } = await supabase.auth.signUp({
-      email: email.trim().toLowerCase(),
-      password,
-      options: {
-        emailRedirectTo: window.location.origin,
-      },
-    });
-    if (error) return { error: error.message };
-    const needsEmailVerification = !data.session;
-    return { error: null, needsEmailVerification };
-  }, []);
+  const signUpWithEmail = useCallback(
+    async (email: string, password: string, username?: string) => {
+      if (!supabase) return { error: 'Supabase is not configured.' };
+      const cleanName = username?.trim() ?? '';
+      if (cleanName) {
+        setState((prev) => ({
+          ...prev,
+          settings: { ...prev.settings, userName: cleanName },
+        }));
+      }
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim().toLowerCase(),
+        password,
+        options: {
+          emailRedirectTo: window.location.origin,
+          data: cleanName ? { username: cleanName } : undefined,
+        },
+      });
+      if (error) return { error: error.message };
+      const needsEmailVerification = !data.session;
+      return { error: null, needsEmailVerification };
+    },
+    []
+  );
 
   const sendPasswordReset = useCallback(async (email: string) => {
     if (!supabase) return { error: 'Supabase is not configured.' };
@@ -597,6 +645,35 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
     },
     [syncProfile]
   );
+
+  const updateUsername = useCallback(
+    (username: string) => {
+      updateSettings({ userName: username });
+      const clean = username.trim();
+      if (supabase && userRef.current && clean) {
+        const existing = pendingTimersRef.current.get('auth-username');
+        if (existing) window.clearTimeout(existing);
+        const timer = window.setTimeout(() => {
+          pendingTimersRef.current.delete('auth-username');
+          void supabase?.auth.updateUser({ data: { username: clean } });
+        }, 650);
+        pendingTimersRef.current.set('auth-username', timer);
+      }
+    },
+    [updateSettings]
+  );
+
+  const displayUsername = useMemo(() => {
+    const settingName = state.settings.userName?.trim();
+    if (settingName && settingName !== 'Developer') return settingName;
+    const metaName =
+      typeof user?.user_metadata?.username === 'string'
+        ? user.user_metadata.username.trim()
+        : '';
+    if (metaName) return metaName;
+    if (settingName) return settingName;
+    return user?.email?.split('@')[0] || 'Developer';
+  }, [state.settings.userName, user]);
 
   const toggleSubtopic = useCallback(
     (dayNumber: number, index: number) => {
@@ -1660,6 +1737,8 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
       resendConfirmationEmail,
       signOut,
       syncNow,
+      displayUsername,
+      updateUsername,
       updateSettings,
       toggleSubtopic,
       togglePracticalTask,
@@ -1724,6 +1803,8 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
       resendConfirmationEmail,
       signOut,
       syncNow,
+      displayUsername,
+      updateUsername,
       updateSettings,
       toggleSubtopic,
       togglePracticalTask,
