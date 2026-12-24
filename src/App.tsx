@@ -1,4 +1,6 @@
+import { Loader2 } from 'lucide-react';
 import React from 'react';
+import { AuthView } from './components/AuthView';
 import { CalendarView } from './components/CalendarView';
 import { ChecklistView } from './components/ChecklistView';
 import { DashboardView } from './components/DashboardView';
@@ -52,12 +54,37 @@ const ActivePage: React.FC = () => {
   );
 };
 
+const AppShell: React.FC = () => {
+  const { isCloudConfigured, user, authLoading, hydratingCloud } = useTracker();
+
+  if (authLoading || hydratingCloud) {
+    return (
+      <div className="min-h-screen bg-black text-zinc-100 flex flex-col items-center justify-center gap-3 p-4">
+        <Loader2 className="w-6 h-6 animate-spin text-white" />
+        <p className="text-sm text-zinc-300">
+          {hydratingCloud
+            ? 'Synchronizing your 90-day progress from cloud...'
+            : 'Checking account session...'}
+        </p>
+      </div>
+    );
+  }
+
+  if (!isCloudConfigured || !user) {
+    return <AuthView />;
+  }
+
+  return (
+    <Layout>
+      <ActivePage />
+    </Layout>
+  );
+};
+
 export function App() {
   return (
     <TrackerProvider>
-      <Layout>
-        <ActivePage />
-      </Layout>
+      <AppShell />
     </TrackerProvider>
   );
 }

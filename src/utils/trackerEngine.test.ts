@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { AI_ROADMAP_90_DAYS } from '../data/aiRoadmap90';
 import { createInitialState } from '../data/defaults';
+import {
+  hasMeaningfulProgress,
+  mergeStatesPreservingProgress,
+} from '../services/cloudSync';
 import { sanitizeAndMigrateState } from '../services/storage';
 import {
   addDays,
@@ -283,5 +287,55 @@ describe('Daily Parallel Habits, Completion Gate & V1/V2 Migration', () => {
 
     const report = generateWeeklyReport(state, '2026-12-24', '2026-12-25');
     expect(report.dsaSolvedInWeek).toBe(1);
+  });
+});
+
+describe('Cloud Sync Non-Destructive Merge (localStorage -> Supabase)', () => {
+  it('merges local and cloud progress without overwriting completed tasks, notes, or problems', () => {
+    const cloud = createInitialState();
+    const local = createInitialState();
+
+    expect(hasMeaningfulProgress(local)).toBe(false);
+
+    // Cloud has Day 1 completed
+    const cDay1 = getOrCreateLearningDayProgress(cloud, 1);
+    cloud.dayProgress[1] = {
+      ...cDay1,
+      subtopicsCompleted: cDay1.subtopicsCompleted.map(() => true),
+      practicalCompleted: true,
+      notes: 'Cloud note',
+      completed: true,
+      completedOnDate: '2026-12-24',
+    };
+
+    // Local has Day 2 started + notes + a DSA problem not in cloud yet
+    const lDay2 = getOrCreateLearningDayProgress(local, 2);
+    local.dayProgress[2] = {
+      ...lDay2,
+      subtopicsCompleted: [true, false, false],
+      notes: 'Local Day 2 note',
+      completed: false,
+    };
+    local.dsaProblems.push({
+      id: 'dsa-local-1',
+      name: 'Valid Anagram',
+      topic: 'Strings',
+      difficulty: 'Easy',
+      link: '',
+      solveMode: 'Independent',
+      notes: 'Counter',
+      solvedDate: '2026-12-25',
+      createdAt: '2026-12-25T09:00:00Z',
+    });
+
+    expect(hasMeaningfulProgress(local)).toBe(true);
+
+    const merged = mergeStatesPreservingProgress(cloud, local);
+    expect(merged.dayProgress[1].completed).toBe(true);
+    expect(merged.dayProgress[1].notes).toBe('Cloud note');
+    expect(merged.dayProgress[2].subtopicsCompleted[0]).toBe(true);
+    expect(merged.dayProgress[2].notes).toBe('Local Day 2 note');
+    expect(merged.dsaProblems).toHaveLength(1);
+    expect(merged.dsaProblems[0].name).toBe('Valid Anagram');
   });
 });

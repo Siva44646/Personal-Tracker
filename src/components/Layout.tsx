@@ -8,6 +8,7 @@ import {
   Dumbbell,
   FolderGit2,
   LayoutDashboard,
+  LogOut,
   Menu,
   MessageSquare,
   Settings,
@@ -18,6 +19,7 @@ import { useTracker } from '../context/TrackerContext';
 import type { NavTab } from '../types/tracker';
 import { getJourneyDayInfo } from '../utils/date';
 import { computeSequentialSchedule } from '../utils/trackerEngine';
+import { SyncStatusBadge } from './SyncStatusBadge';
 
 interface NavItem {
   id: NavTab;
@@ -98,7 +100,7 @@ const NAV_ITEMS: NavItem[] = [
 const MOBILE_PRIMARY_TABS: NavTab[] = ['dashboard', 'checklist', 'calendar', 'projects'];
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { state, todayStr, activeTab, setActiveTab } = useTracker();
+  const { state, todayStr, activeTab, setActiveTab, user, signOut } = useTracker();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const journey = getJourneyDayInfo(
@@ -146,7 +148,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               {dayBadgeText}
             </p>
           </div>
-          <span className="h-2 w-2 rounded-full bg-white/80 shadow-[0_0_10px_rgba(255,255,255,0.8)]" />
+          <SyncStatusBadge />
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1" aria-label="Primary Navigation">
@@ -170,7 +172,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           })}
         </nav>
 
-        <div className="p-4 border-t border-white/[0.07]">
+        <div className="p-4 border-t border-white/[0.07] space-y-2.5">
           <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-3">
             <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
               AI App Dev Roadmap
@@ -182,6 +184,23 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               {sequential.completedDaysCount}/{state.settings.targetDays} days completed
             </p>
           </div>
+
+          {user && (
+            <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl bg-white/[0.02] border border-white/[0.06]">
+              <span className="text-[11px] text-zinc-300 truncate" title={user.email}>
+                {user.email}
+              </span>
+              <button
+                type="button"
+                onClick={() => void signOut()}
+                title="Sign out"
+                aria-label="Sign out"
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.08] cursor-pointer shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
         </div>
       </aside>
 
@@ -196,14 +215,17 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             <p className="text-[11px] text-zinc-400 leading-tight">{dayBadgeText}</p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen((v) => !v)}
-          aria-label="Open navigation menu"
-          className="p-2 rounded-xl border border-white/[0.1] bg-white/[0.04] text-white active:scale-95 transition-transform"
-        >
-          {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-        </button>
+        <div className="flex items-center gap-2">
+          <SyncStatusBadge />
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-label="Open navigation menu"
+            className="p-2 rounded-xl border border-white/[0.1] bg-white/[0.04] text-white active:scale-95 transition-transform"
+          >
+            {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+          </button>
+        </div>
       </header>
 
       {/* Mobile Full Drawer */}

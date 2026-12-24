@@ -1,6 +1,8 @@
 import {
   AlertCircle,
+  Cloud,
   Download,
+  LogOut,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -12,6 +14,7 @@ import React, { useRef, useState } from 'react';
 import { useTracker } from '../context/TrackerContext';
 import type { TaskCategory } from '../types/tracker';
 import { formatDuration, formatTime12h } from '../utils/date';
+import { SyncStatusBadge } from './SyncStatusBadge';
 import { Card } from './ui/Cards';
 
 const CATEGORIES: TaskCategory[] = [
@@ -36,6 +39,11 @@ const CATEGORIES: TaskCategory[] = [
 export const SettingsView: React.FC = () => {
   const {
     state,
+    user,
+    lastSyncedAt,
+    syncError,
+    syncNow,
+    signOut,
     updateSettings,
     addScheduleTemplate,
     updateScheduleTemplate,
@@ -168,6 +176,52 @@ export const SettingsView: React.FC = () => {
             <X className="w-4 h-4" />
           </button>
         </div>
+      )}
+
+      {/* Account & Cloud Synchronization */}
+      {user && (
+        <Card className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Cloud className="w-4 h-4 text-white" />
+              <h2 className="text-base font-semibold text-white">
+                Cloud Account &amp; Synchronization
+              </h2>
+              <SyncStatusBadge />
+            </div>
+            <p className="text-xs text-zinc-300">
+              Signed in as <strong className="text-white">{user.email}</strong>
+            </p>
+            <p className="text-[11px] text-zinc-500 font-mono-num">
+              User ID: {user.id}
+              {lastSyncedAt
+                ? ` · Last synced ${new Date(lastSyncedAt).toLocaleTimeString()}`
+                : ''}
+            </p>
+            {syncError && (
+              <p className="text-xs text-rose-400">Sync error: {syncError}</p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void syncNow()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-white/[0.14] bg-white/[0.04] hover:bg-white/[0.1] text-white text-xs font-medium cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Sync Now</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-500/40 text-rose-300 hover:bg-rose-500/10 text-xs font-medium cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sign Out</span>
+            </button>
+          </div>
+        </Card>
       )}
 
       {/* Journey & Priorities */}

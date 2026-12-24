@@ -1,12 +1,34 @@
+import type { User } from '@supabase/supabase-js';
 import React, {
   createContext,
   useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
+import {
+  deleteDsaProblemRow,
+  deleteJobApplicationRow,
+  fetchUserCloudState,
+  hasMeaningfulProgress,
+  mergeStatesPreservingProgress,
+  pushDailyLogRow,
+  pushDayProgressRow,
+  pushEnglishLogRow,
+  pushFitnessLogRow,
+  pushFullStateToCloud,
+  pushHabitLogRow,
+  pushProfileToCloud,
+  resetUserCloudData,
+  subscribeToRealtimeSync,
+  type SyncStatus,
+  upsertDsaProblemRow,
+  upsertJobApplicationRow,
+} from '../services/cloudSync';
 import { defaultStorageAdapter } from '../services/storage';
+import { isSupabaseConfigured, supabase } from '../services/supabaseClient';
 import type {
   AppState,
   DailyHabitEntry,
@@ -42,6 +64,8 @@ import {
   syncTemplateToDailyLog,
 } from '../utils/trackerEngine';
 
+const MIGRATION_FLAG_PREFIX = 'ascend90_migrated_user_';
+
 interface TrackerContextValue {
   state: AppState;
   todayStr: string;
@@ -50,10 +74,30 @@ interface TrackerContextValue {
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
 
+  // Auth & Cloud Sync
+  isCloudConfigured: boolean;
+  user: User | null;
+  authLoading: boolean;
+  hydratingCloud: boolean;
+  syncStatus: SyncStatus;
+  lastSyncedAt: string | null;
+  syncError: string | null;
+  signInWithEmail: (
+    email: string,
+    password: string
+  ) => Promise<{ error: string | null }>;
+  signUpWithEmail: (
+    email: string,
+    password: string
+  ) => Promise<{ error: string | null; needsEmailVerification?: boolean }>;
+  sendPasswordReset: (email: string) => Promise<{ error: string | null }>;
+  signOut: () => Promise<void>;
+  syncNow: () => Promise<void>;
+
   // Settings
   updateSettings: (patch: Partial<TrackerSettings>) => void;
 
-  // Sequential Learning Day Progression (no auto-carry-forward)
+  // Sequential Learning Day Progression
   toggleSubtopic: (dayNumber: number, index: number) => void;
   togglePracticalTask: (dayNumber: number) => void;
   updateCurriculumNotes: (dayNumber: number, notes: string) => void;
@@ -168,10 +212,37 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const [state, setState] = useState<AppState>(() => defaultStorageAdapter.load());
+  const stateRef = useRef<AppState>(state);
+
   const [todayStr, setTodayStr] = useState<string>(() => getTodayDateStr());
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayDateStr());
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
 
+  const [user, setUser] = useState<User | null>(null);
+  const userRef = useRef<User | null>(null);
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
+  const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured);
+  const [hydratingCloud, setHydratingCloud] = useState<boolean>(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>(
+    typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'synced'
+  );
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  const pendingTimersRef = useRef<Map<string, number>>(new Map());
+  const hasPendingDirtyRef = useRef<boolean>(false);
+  const lastLocalWriteAtRef = useRef<number>(0);
+  const inflightSyncCountRef = useRef<number>(0);
+
+  // Keep todayStr updated if midnight passes
   useEffect(() => {
     const timer = window.setInterval(() => {
       const current = getTodayDateStr();
@@ -180,24 +251,302 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => window.clearInterval(timer);
   }, []);
 
-  useEffect(() => {
-    defaultStorageAdapter.save(state);
-  }, [state]);
-
+  // Lock obsidian dark theme permanently
   useEffect(() => {
     document.documentElement.classList.add('dark');
   }, []);
 
-  const updateSettings = useCallback((patch: Partial<TrackerSettings>) => {
-    setState((prev) => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        ...patch,
-        theme: 'dark',
-      },
-    }));
+  // Keep localStorage mirrored as offline fallback / migration cache
+  useEffect(() => {
+    defaultStorageAdapter.save(state);
+  }, [state]);
+
+  const executeCloudOp = useCallback(async (op: () => Promise<void>) => {
+    if (!supabase || !userRef.current) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      hasPendingDirtyRef.current = true;
+      setSyncStatus('offline');
+      return;
+    }
+
+    inflightSyncCountRef.current += 1;
+    lastLocalWriteAtRef.current = Date.now();
+    setSyncStatus('syncing');
+    setSyncError(null);
+
+    try {
+      await op();
+      lastLocalWriteAtRef.current = Date.now();
+      setLastSyncedAt(new Date().toISOString());
+      if (inflightSyncCountRef.current <= 1) {
+        setSyncStatus(
+          typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'synced'
+        );
+      }
+    } catch (err) {
+      hasPendingDirtyRef.current = true;
+      setSyncStatus(
+        typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error'
+      );
+      setSyncError(err instanceof Error ? err.message : 'Cloud sync failed');
+    } finally {
+      inflightSyncCountRef.current = Math.max(0, inflightSyncCountRef.current - 1);
+    }
   }, []);
+
+  const scheduleCloudSync = useCallback(
+    (key: string, op: () => Promise<void>, delayMs = 0) => {
+      if (!supabase || !userRef.current) return;
+
+      const existing = pendingTimersRef.current.get(key);
+      if (existing) {
+        window.clearTimeout(existing);
+      }
+
+      if (delayMs <= 0) {
+        pendingTimersRef.current.delete(key);
+        void executeCloudOp(op);
+        return;
+      }
+
+      const timer = window.setTimeout(() => {
+        pendingTimersRef.current.delete(key);
+        void executeCloudOp(op);
+      }, delayMs);
+      pendingTimersRef.current.set(key, timer);
+    },
+    [executeCloudOp]
+  );
+
+  const hydrateFromCloud = useCallback(
+    async (authUser: User, isInitialLogin: boolean) => {
+      if (!supabase) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setSyncStatus('offline');
+        return;
+      }
+
+      if (isInitialLogin) {
+        setHydratingCloud(true);
+      }
+      setSyncStatus('syncing');
+      setSyncError(null);
+
+      try {
+        const cloud = await fetchUserCloudState(authUser.id);
+        const migrationKey = `${MIGRATION_FLAG_PREFIX}${authUser.id}`;
+        const alreadyMigrated = window.localStorage.getItem(migrationKey) === '1';
+        const localSnapshot = defaultStorageAdapter.load();
+
+        if (!cloud.exists) {
+          await pushFullStateToCloud(authUser.id, localSnapshot);
+          window.localStorage.setItem(migrationKey, '1');
+          setState(localSnapshot);
+        } else if (
+          isInitialLogin &&
+          !alreadyMigrated &&
+          hasMeaningfulProgress(localSnapshot)
+        ) {
+          const merged = mergeStatesPreservingProgress(cloud.state, localSnapshot);
+          await pushFullStateToCloud(authUser.id, merged);
+          window.localStorage.setItem(migrationKey, '1');
+          setState(merged);
+        } else {
+          window.localStorage.setItem(migrationKey, '1');
+          setState(cloud.state);
+        }
+
+        hasPendingDirtyRef.current = false;
+        setLastSyncedAt(new Date().toISOString());
+        setSyncStatus('synced');
+      } catch (err) {
+        setSyncStatus(
+          typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error'
+        );
+        setSyncError(err instanceof Error ? err.message : 'Failed to load cloud data');
+      } finally {
+        setHydratingCloud(false);
+      }
+    },
+    []
+  );
+
+  // Supabase Auth session listener
+  useEffect(() => {
+    if (!supabase) {
+      return;
+    }
+
+    let mounted = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!mounted) return;
+      const sessionUser = data.session?.user ?? null;
+      setUser(sessionUser);
+      setAuthLoading(false);
+      if (sessionUser) {
+        void hydrateFromCloud(sessionUser, true);
+      }
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      const nextUser = session?.user ?? null;
+      const prevUserId = userRef.current?.id;
+      setUser(nextUser);
+      setAuthLoading(false);
+
+      if (nextUser && (event === 'SIGNED_IN' || nextUser.id !== prevUserId)) {
+        void hydrateFromCloud(nextUser, true);
+      } else if (!nextUser && event === 'SIGNED_OUT') {
+        setSyncStatus('synced');
+        setSyncError(null);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, [hydrateFromCloud]);
+
+  // Realtime cross-device updates + focus/online refresh
+  useEffect(() => {
+    if (!supabase || !user) return;
+
+    let refreshTimer: number | null = null;
+    const channel = subscribeToRealtimeSync(user.id, () => {
+      // Ignore immediate echo from our own local write within 1.2s
+      if (Date.now() - lastLocalWriteAtRef.current < 1200) return;
+      if (hasPendingDirtyRef.current) return;
+
+      if (refreshTimer) window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => {
+        void hydrateFromCloud(user, false);
+      }, 350);
+    });
+
+    const handleOnline = () => {
+      if (hasPendingDirtyRef.current) {
+        void executeCloudOp(() => pushFullStateToCloud(user.id, stateRef.current)).then(
+          () => {
+            hasPendingDirtyRef.current = false;
+            return hydrateFromCloud(user, false);
+          }
+        );
+      } else {
+        void hydrateFromCloud(user, false);
+      }
+    };
+
+    const handleOffline = () => {
+      setSyncStatus('offline');
+    };
+
+    const handleFocusOrVisible = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setSyncStatus('offline');
+        return;
+      }
+      if (hasPendingDirtyRef.current) {
+        void executeCloudOp(() => pushFullStateToCloud(user.id, stateRef.current)).then(
+          () => {
+            hasPendingDirtyRef.current = false;
+            return hydrateFromCloud(user, false);
+          }
+        );
+      } else if (Date.now() - lastLocalWriteAtRef.current > 2000) {
+        void hydrateFromCloud(user, false);
+      }
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('focus', handleFocusOrVisible);
+    document.addEventListener('visibilitychange', handleFocusOrVisible);
+
+    return () => {
+      if (refreshTimer) window.clearTimeout(refreshTimer);
+      if (channel) void supabase?.removeChannel(channel);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('focus', handleFocusOrVisible);
+      document.removeEventListener('visibilitychange', handleFocusOrVisible);
+    };
+  }, [user, hydrateFromCloud, executeCloudOp]);
+
+  const signInWithEmail = useCallback(async (email: string, password: string) => {
+    if (!supabase) return { error: 'Supabase is not configured.' };
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    return { error: error ? error.message : null };
+  }, []);
+
+  const signUpWithEmail = useCallback(async (email: string, password: string) => {
+    if (!supabase) return { error: 'Supabase is not configured.' };
+    const { data, error } = await supabase.auth.signUp({ email, password });
+    if (error) return { error: error.message };
+    const needsEmailVerification = !data.session;
+    return { error: null, needsEmailVerification };
+  }, []);
+
+  const sendPasswordReset = useCallback(async (email: string) => {
+    if (!supabase) return { error: 'Supabase is not configured.' };
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin,
+    });
+    return { error: error ? error.message : null };
+  }, []);
+
+  const signOut = useCallback(async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    setUser(null);
+  }, []);
+
+  const syncNow = useCallback(async () => {
+    const authUser = userRef.current;
+    if (!supabase || !authUser) return;
+    if (hasPendingDirtyRef.current) {
+      await executeCloudOp(() => pushFullStateToCloud(authUser.id, stateRef.current));
+      hasPendingDirtyRef.current = false;
+    }
+    await hydrateFromCloud(authUser, false);
+  }, [executeCloudOp, hydrateFromCloud]);
+
+  // ===========================================================================
+  // Domain Actions (instant local update + surgical cloud sync)
+  // ===========================================================================
+
+  const syncProfile = useCallback(
+    (delayMs = 350) => {
+      scheduleCloudSync(
+        'profile',
+        async () => {
+          if (userRef.current) {
+            await pushProfileToCloud(userRef.current.id, stateRef.current);
+          }
+        },
+        delayMs
+      );
+    },
+    [scheduleCloudSync]
+  );
+
+  const updateSettings = useCallback(
+    (patch: Partial<TrackerSettings>) => {
+      setState((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          ...patch,
+          theme: 'dark',
+        },
+      }));
+      syncProfile(450);
+    },
+    [syncProfile]
+  );
 
   const toggleSubtopic = useCallback(
     (dayNumber: number, index: number) => {
@@ -211,21 +560,27 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
           i === index ? !v : v
         );
         const allSubsDone = nextSubs.every(Boolean);
+        const updatedProg = {
+          ...current,
+          subtopicsCompleted: nextSubs,
+          completed: allSubsDone ? current.completed : false,
+          completedOnDate: allSubsDone ? current.completedOnDate : undefined,
+        };
+        scheduleCloudSync(`day-${dayNumber}`, async () => {
+          if (userRef.current) {
+            await pushDayProgressRow(userRef.current.id, updatedProg);
+          }
+        });
         return {
           ...prev,
           dayProgress: {
             ...prev.dayProgress,
-            [dayNumber]: {
-              ...current,
-              subtopicsCompleted: nextSubs,
-              completed: allSubsDone ? current.completed : false,
-              completedOnDate: allSubsDone ? current.completedOnDate : undefined,
-            },
+            [dayNumber]: updatedProg,
           },
         };
       });
     },
-    [todayStr]
+    [todayStr, scheduleCloudSync]
   );
 
   const togglePracticalTask = useCallback(
@@ -237,66 +592,93 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
         }
         const current = getOrCreateLearningDayProgress(prev, dayNumber);
         const nextPractical = !current.practicalCompleted;
+        const updatedProg = {
+          ...current,
+          practicalCompleted: nextPractical,
+          completed: nextPractical ? current.completed : false,
+          completedOnDate: nextPractical ? current.completedOnDate : undefined,
+        };
+        scheduleCloudSync(`day-${dayNumber}`, async () => {
+          if (userRef.current) {
+            await pushDayProgressRow(userRef.current.id, updatedProg);
+          }
+        });
         return {
           ...prev,
           dayProgress: {
             ...prev.dayProgress,
-            [dayNumber]: {
-              ...current,
-              practicalCompleted: nextPractical,
-              completed: nextPractical ? current.completed : false,
-              completedOnDate: nextPractical ? current.completedOnDate : undefined,
-            },
+            [dayNumber]: updatedProg,
           },
         };
       });
     },
-    [todayStr]
+    [todayStr, scheduleCloudSync]
   );
 
-  const updateCurriculumNotes = useCallback((dayNumber: number, notes: string) => {
-    setState((prev) => {
-      const current = getOrCreateLearningDayProgress(prev, dayNumber);
-      return {
-        ...prev,
-        dayProgress: {
-          ...prev.dayProgress,
-          [dayNumber]: {
-            ...current,
-            notes,
+  const updateCurriculumNotes = useCallback(
+    (dayNumber: number, notes: string) => {
+      setState((prev) => {
+        const current = getOrCreateLearningDayProgress(prev, dayNumber);
+        const updatedProg = { ...current, notes };
+        scheduleCloudSync(
+          `day-${dayNumber}`,
+          async () => {
+            if (userRef.current) {
+              await pushDayProgressRow(userRef.current.id, updatedProg);
+            }
           },
-        },
-      };
-    });
-  }, []);
+          450
+        );
+        return {
+          ...prev,
+          dayProgress: {
+            ...prev.dayProgress,
+            [dayNumber]: updatedProg,
+          },
+        };
+      });
+    },
+    [scheduleCloudSync]
+  );
 
   const updateCurriculumActualMinutes = useCallback(
     (dayNumber: number, minutes: number | undefined) => {
       setState((prev) => {
         const current = getOrCreateLearningDayProgress(prev, dayNumber);
+        const updatedProg = { ...current, actualMinutes: minutes };
+        scheduleCloudSync(
+          `day-${dayNumber}`,
+          async () => {
+            if (userRef.current) {
+              await pushDayProgressRow(userRef.current.id, updatedProg);
+            }
+          },
+          400
+        );
         return {
           ...prev,
           dayProgress: {
             ...prev.dayProgress,
-            [dayNumber]: {
-              ...current,
-              actualMinutes: minutes,
-            },
+            [dayNumber]: updatedProg,
           },
         };
       });
     },
-    []
+    [scheduleCloudSync]
   );
 
   const setDayMarkedCompleted = useCallback(
     (dayNumber: number, completed: boolean, completionDate: string): boolean => {
       if (completed) {
-        const schedule = computeSequentialSchedule(state, todayStr);
+        const schedule = computeSequentialSchedule(stateRef.current, todayStr);
         if (dayNumber > schedule.currentLearningDay) {
           return false;
         }
-        const check = canCompleteLearningDay(state, dayNumber, completionDate);
+        const check = canCompleteLearningDay(
+          stateRef.current,
+          dayNumber,
+          completionDate
+        );
         if (!check.canComplete) {
           return false;
         }
@@ -310,21 +692,27 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
           }
         }
         const current = getOrCreateLearningDayProgress(prev, dayNumber);
+        const updatedProg = {
+          ...current,
+          completed,
+          completedOnDate: completed ? completionDate : undefined,
+        };
+        scheduleCloudSync(`day-${dayNumber}`, async () => {
+          if (userRef.current) {
+            await pushDayProgressRow(userRef.current.id, updatedProg);
+          }
+        });
         return {
           ...prev,
           dayProgress: {
             ...prev.dayProgress,
-            [dayNumber]: {
-              ...current,
-              completed,
-              completedOnDate: completed ? completionDate : undefined,
-            },
+            [dayNumber]: updatedProg,
           },
         };
       });
       return true;
     },
-    [state, todayStr]
+    [todayStr, scheduleCloudSync]
   );
 
   const updateRoadmapDay = useCallback(
@@ -335,109 +723,138 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
           d.dayNumber === dayNumber ? { ...d, ...patch } : d
         ),
       }));
+      syncProfile(350);
     },
-    []
+    [syncProfile]
   );
 
-  const toggleHabit = useCallback((date: string, key: DailyHabitKey) => {
-    setState((prev) => {
-      const log = getOrCreateHabitLog(prev, date);
-      const currentEntry = log.habits[key];
-      const nextCompleted = !currentEntry.completed;
-      const updatedLog = {
-        ...log,
-        habits: {
-          ...log.habits,
-          [key]: {
-            ...currentEntry,
-            completed: nextCompleted,
+  const toggleHabit = useCallback(
+    (date: string, key: DailyHabitKey) => {
+      setState((prev) => {
+        const log = getOrCreateHabitLog(prev, date);
+        const currentEntry = log.habits[key];
+        const updatedLog = {
+          ...log,
+          habits: {
+            ...log.habits,
+            [key]: {
+              ...currentEntry,
+              completed: !currentEntry.completed,
+            },
           },
-        },
-      };
-
-      return {
-        ...prev,
-        habitLogs: {
-          ...prev.habitLogs,
-          [date]: updatedLog,
-        },
-      };
-    });
-  }, []);
+        };
+        scheduleCloudSync(`habit-${date}`, async () => {
+          if (userRef.current) {
+            await pushHabitLogRow(userRef.current.id, updatedLog);
+          }
+        });
+        return {
+          ...prev,
+          habitLogs: {
+            ...prev.habitLogs,
+            [date]: updatedLog,
+          },
+        };
+      });
+    },
+    [scheduleCloudSync]
+  );
 
   const updateHabitEntry = useCallback(
     (date: string, key: DailyHabitKey, patch: Partial<DailyHabitEntry>) => {
       setState((prev) => {
         const log = getOrCreateHabitLog(prev, date);
+        const updatedLog = {
+          ...log,
+          habits: {
+            ...log.habits,
+            [key]: {
+              ...log.habits[key],
+              ...patch,
+            },
+          },
+        };
+        scheduleCloudSync(
+          `habit-${date}`,
+          async () => {
+            if (userRef.current) {
+              await pushHabitLogRow(userRef.current.id, updatedLog);
+            }
+          },
+          450
+        );
         return {
           ...prev,
           habitLogs: {
             ...prev.habitLogs,
-            [date]: {
-              ...log,
-              habits: {
-                ...log.habits,
-                [key]: {
-                  ...log.habits[key],
-                  ...patch,
-                },
-              },
-            },
+            [date]: updatedLog,
           },
         };
       });
     },
-    []
+    [scheduleCloudSync]
   );
 
-  const toggleProjectTask = useCallback((projectId: string, taskId: string) => {
-    setState((prev) => ({
-      ...prev,
-      projects: prev.projects.map((p) =>
-        p.id !== projectId
-          ? p
-          : {
-              ...p,
-              tasks: p.tasks.map((t) =>
-                t.id === taskId ? { ...t, completed: !t.completed } : t
-              ),
-            }
-      ),
-    }));
-  }, []);
+  const toggleProjectTask = useCallback(
+    (projectId: string, taskId: string) => {
+      setState((prev) => ({
+        ...prev,
+        projects: prev.projects.map((p) =>
+          p.id !== projectId
+            ? p
+            : {
+                ...p,
+                tasks: p.tasks.map((t) =>
+                  t.id === taskId ? { ...t, completed: !t.completed } : t
+                ),
+              }
+        ),
+      }));
+      syncProfile(150);
+    },
+    [syncProfile]
+  );
 
-  const addProjectTask = useCallback((projectId: string, title: string) => {
-    const trimmed = title.trim();
-    if (!trimmed) return;
-    setState((prev) => ({
-      ...prev,
-      projects: prev.projects.map((p) =>
-        p.id !== projectId
-          ? p
-          : {
-              ...p,
-              tasks: [
-                ...p.tasks,
-                { id: createId('ptask'), title: trimmed, completed: false },
-              ],
-            }
-      ),
-    }));
-  }, []);
+  const addProjectTask = useCallback(
+    (projectId: string, title: string) => {
+      const trimmed = title.trim();
+      if (!trimmed) return;
+      setState((prev) => ({
+        ...prev,
+        projects: prev.projects.map((p) =>
+          p.id !== projectId
+            ? p
+            : {
+                ...p,
+                tasks: [
+                  ...p.tasks,
+                  { id: createId('ptask'), title: trimmed, completed: false },
+                ],
+              }
+        ),
+      }));
+      syncProfile(150);
+    },
+    [syncProfile]
+  );
 
-  const deleteProjectTask = useCallback((projectId: string, taskId: string) => {
-    setState((prev) => ({
-      ...prev,
-      projects: prev.projects.map((p) =>
-        p.id !== projectId
-          ? p
-          : {
-              ...p,
-              tasks: p.tasks.filter((t) => t.id !== taskId),
-            }
-      ),
-    }));
-  }, []);
+  const deleteProjectTask = useCallback(
+    (projectId: string, taskId: string) => {
+      setState((prev) => ({
+        ...prev,
+        projects: prev.projects.map((p) =>
+          p.id !== projectId
+            ? p
+            : {
+                ...p,
+                tasks: p.tasks.filter((t) => t.id !== taskId),
+              }
+        ),
+      }));
+      syncProfile(150);
+    },
+    [syncProfile]
+  );
 
   const updateProject = useCallback(
     (projectId: string, patch: Partial<RoadmapProject>) => {
@@ -447,8 +864,9 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
           p.id === projectId ? { ...p, ...patch } : p
         ),
       }));
+      syncProfile(450);
     },
-    []
+    [syncProfile]
   );
 
   const addProject = useCallback(
@@ -464,8 +882,9 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
           },
         ],
       }));
+      syncProfile(150);
     },
-    []
+    [syncProfile]
   );
 
   const ensureLogForDate = useCallback((date: string) => {
@@ -482,59 +901,70 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
     });
   }, []);
 
-  const setTaskStatus = useCallback((date: string, taskId: string, status: TaskStatus) => {
-    setState((prev) => {
-      const log = getOrCreateDailyLog(prev, date);
-      const now = new Date().toISOString();
-      const updatedTasks = log.tasks.map((t) =>
-        t.id === taskId
-          ? {
-              ...t,
-              status,
-              completedAt: status === 'completed' || status === 'partial' ? now : undefined,
-            }
-          : t
-      );
-      return {
-        ...prev,
-        dailyLogs: {
-          ...prev.dailyLogs,
-          [date]: {
-            ...log,
-            tasks: updatedTasks,
-            updatedAt: now,
-          },
-        },
-      };
-    });
-  }, []);
-
-  const toggleTaskQuick = useCallback((date: string, taskId: string) => {
-    setState((prev) => {
-      const log = getOrCreateDailyLog(prev, date);
-      const now = new Date().toISOString();
-      const updatedTasks = log.tasks.map((t) => {
-        if (t.id !== taskId) return t;
-        const nextStatus: TaskStatus = t.status === 'completed' ? 'pending' : 'completed';
+  const setTaskStatus = useCallback(
+    (date: string, taskId: string, status: TaskStatus) => {
+      setState((prev) => {
+        const log = getOrCreateDailyLog(prev, date);
+        const now = new Date().toISOString();
+        const updatedTasks = log.tasks.map((t) =>
+          t.id === taskId
+            ? {
+                ...t,
+                status,
+                completedAt:
+                  status === 'completed' || status === 'partial' ? now : undefined,
+              }
+            : t
+        );
+        const nextLog = { ...log, tasks: updatedTasks, updatedAt: now };
+        scheduleCloudSync(`daily-${date}`, async () => {
+          if (userRef.current) {
+            await pushDailyLogRow(userRef.current.id, nextLog);
+          }
+        });
         return {
-          ...t,
-          status: nextStatus,
-          completedAt: nextStatus === 'completed' ? now : undefined,
+          ...prev,
+          dailyLogs: {
+            ...prev.dailyLogs,
+            [date]: nextLog,
+          },
         };
       });
-      return {
-        ...prev,
-        dailyLogs: {
-          ...prev.dailyLogs,
-          [date]: {
-            ...log,
-            tasks: updatedTasks,
-            updatedAt: now,
+    },
+    [scheduleCloudSync]
+  );
+
+  const toggleTaskQuick = useCallback(
+    (date: string, taskId: string) => {
+      setState((prev) => {
+        const log = getOrCreateDailyLog(prev, date);
+        const now = new Date().toISOString();
+        const updatedTasks = log.tasks.map((t) => {
+          if (t.id !== taskId) return t;
+          const nextStatus: TaskStatus = t.status === 'completed' ? 'pending' : 'completed';
+          return {
+            ...t,
+            status: nextStatus,
+            completedAt: nextStatus === 'completed' ? now : undefined,
+          };
+        });
+        const nextLog = { ...log, tasks: updatedTasks, updatedAt: now };
+        scheduleCloudSync(`daily-${date}`, async () => {
+          if (userRef.current) {
+            await pushDailyLogRow(userRef.current.id, nextLog);
+          }
+        });
+        return {
+          ...prev,
+          dailyLogs: {
+            ...prev.dailyLogs,
+            [date]: nextLog,
           },
-        },
-      };
-    });
-  }, []);
+        };
+      });
+    },
+    [scheduleCloudSync]
+  );
 
   const updateTaskDetails = useCallback(
     (
@@ -543,7 +973,13 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
       patch: Partial<
         Pick<
           DailyTaskItem,
-          'title' | 'time' | 'durationMinutes' | 'category' | 'isStudyTask' | 'notes' | 'actualMinutes'
+          | 'title'
+          | 'time'
+          | 'durationMinutes'
+          | 'category'
+          | 'isStudyTask'
+          | 'notes'
+          | 'actualMinutes'
         >
       >
     ) => {
@@ -553,20 +989,26 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
         const updatedTasks = sortTasksByTime(
           log.tasks.map((t) => (t.id === taskId ? { ...t, ...patch } : t))
         );
+        const nextLog = { ...log, tasks: updatedTasks, updatedAt: now };
+        scheduleCloudSync(
+          `daily-${date}`,
+          async () => {
+            if (userRef.current) {
+              await pushDailyLogRow(userRef.current.id, nextLog);
+            }
+          },
+          450
+        );
         return {
           ...prev,
           dailyLogs: {
             ...prev.dailyLogs,
-            [date]: {
-              ...log,
-              tasks: updatedTasks,
-              updatedAt: now,
-            },
+            [date]: nextLog,
           },
         };
       });
     },
-    []
+    [scheduleCloudSync]
   );
 
   const addTaskToDate = useCallback(
@@ -612,72 +1054,108 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
             ])
           : prev.scheduleTemplates;
 
+        const nextLog = {
+          ...log,
+          tasks: sortTasksByTime([...log.tasks, newTask]),
+          updatedAt: now,
+        };
+        scheduleCloudSync(`daily-${date}`, async () => {
+          if (userRef.current) {
+            await pushDailyLogRow(userRef.current.id, nextLog);
+            if (alsoSaveToTemplate) {
+              await pushProfileToCloud(userRef.current.id, stateRef.current);
+            }
+          }
+        });
+
         return {
           ...prev,
           scheduleTemplates: nextTemplates,
           dailyLogs: {
             ...prev.dailyLogs,
-            [date]: {
-              ...log,
-              tasks: sortTasksByTime([...log.tasks, newTask]),
-              updatedAt: now,
-            },
+            [date]: nextLog,
           },
         };
       });
     },
-    []
+    [scheduleCloudSync]
   );
 
-  const deleteTaskFromDate = useCallback((date: string, taskId: string) => {
-    setState((prev) => {
-      const log = getOrCreateDailyLog(prev, date);
-      const now = new Date().toISOString();
-      return {
-        ...prev,
-        dailyLogs: {
-          ...prev.dailyLogs,
-          [date]: {
-            ...log,
-            tasks: log.tasks.filter((t) => t.id !== taskId),
+  const deleteTaskFromDate = useCallback(
+    (date: string, taskId: string) => {
+      setState((prev) => {
+        const log = getOrCreateDailyLog(prev, date);
+        const now = new Date().toISOString();
+        const nextLog = {
+          ...log,
+          tasks: log.tasks.filter((t) => t.id !== taskId),
+          updatedAt: now,
+        };
+        scheduleCloudSync(`daily-${date}`, async () => {
+          if (userRef.current) {
+            await pushDailyLogRow(userRef.current.id, nextLog);
+          }
+        });
+        return {
+          ...prev,
+          dailyLogs: {
+            ...prev.dailyLogs,
+            [date]: nextLog,
+          },
+        };
+      });
+    },
+    [scheduleCloudSync]
+  );
+
+  const updateDailyReview = useCallback(
+    (date: string, patch: Partial<DailyReview>) => {
+      setState((prev) => {
+        const log = getOrCreateDailyLog(prev, date);
+        const now = new Date().toISOString();
+        const nextLog = {
+          ...log,
+          review: {
+            ...log.review,
+            ...patch,
             updatedAt: now,
           },
-        },
-      };
-    });
-  }, []);
-
-  const updateDailyReview = useCallback((date: string, patch: Partial<DailyReview>) => {
-    setState((prev) => {
-      const log = getOrCreateDailyLog(prev, date);
-      const now = new Date().toISOString();
-      return {
-        ...prev,
-        dailyLogs: {
-          ...prev.dailyLogs,
-          [date]: {
-            ...log,
-            review: {
-              ...log.review,
-              ...patch,
-              updatedAt: now,
-            },
-            updatedAt: now,
+          updatedAt: now,
+        };
+        scheduleCloudSync(
+          `daily-${date}`,
+          async () => {
+            if (userRef.current) {
+              await pushDailyLogRow(userRef.current.id, nextLog);
+            }
           },
-        },
-      };
-    });
-  }, []);
+          450
+        );
+        return {
+          ...prev,
+          dailyLogs: {
+            ...prev.dailyLogs,
+            [date]: nextLog,
+          },
+        };
+      });
+    },
+    [scheduleCloudSync]
+  );
 
-  const addScheduleTemplate = useCallback((item: Omit<ScheduleTemplateItem, 'id'>) => {
-    setState((prev) => ({
-      ...prev,
-      scheduleTemplates: sortTasksByTime([
-        ...prev.scheduleTemplates,
-        { ...item, id: createId('tpl') },
-      ]),
-    }));
-  }, []);
+  const addScheduleTemplate = useCallback(
+    (item: Omit<ScheduleTemplateItem, 'id'>) => {
+      setState((prev) => ({
+        ...prev,
+        scheduleTemplates: sortTasksByTime([
+          ...prev.scheduleTemplates,
+          { ...item, id: createId('tpl') },
+        ]),
+      }));
+      syncProfile(200);
+    },
+    [syncProfile]
+  );
 
   const updateScheduleTemplate = useCallback(
     (id: string, patch: Partial<ScheduleTemplateItem>) => {
@@ -687,22 +1165,32 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
           prev.scheduleTemplates.map((t) => (t.id === id ? { ...t, ...patch } : t))
         ),
       }));
+      syncProfile(450);
     },
-    []
+    [syncProfile]
   );
 
-  const deleteScheduleTemplate = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      scheduleTemplates: prev.scheduleTemplates.filter((t) => t.id !== id),
-    }));
-  }, []);
+  const deleteScheduleTemplate = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        scheduleTemplates: prev.scheduleTemplates.filter((t) => t.id !== id),
+      }));
+      syncProfile(200);
+    },
+    [syncProfile]
+  );
 
   const syncTemplatesToToday = useCallback(() => {
     const today = getTodayDateStr();
     setState((prev) => {
       const currentLog = getOrCreateDailyLog(prev, today);
       const synced = syncTemplateToDailyLog(currentLog, prev.scheduleTemplates);
+      scheduleCloudSync(`daily-${today}`, async () => {
+        if (userRef.current) {
+          await pushDailyLogRow(userRef.current.id, synced);
+        }
+      });
       return {
         ...prev,
         dailyLogs: {
@@ -711,32 +1199,44 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
         },
       };
     });
-  }, []);
+  }, [scheduleCloudSync]);
 
-  const addPhase = useCallback((phase: Omit<JourneyPhase, 'id'>) => {
-    setState((prev) => ({
-      ...prev,
-      phases: [...prev.phases, { ...phase, id: createId('phase') }].sort(
-        (a, b) => a.startDay - b.startDay
-      ),
-    }));
-  }, []);
+  const addPhase = useCallback(
+    (phase: Omit<JourneyPhase, 'id'>) => {
+      setState((prev) => ({
+        ...prev,
+        phases: [...prev.phases, { ...phase, id: createId('phase') }].sort(
+          (a, b) => a.startDay - b.startDay
+        ),
+      }));
+      syncProfile(200);
+    },
+    [syncProfile]
+  );
 
-  const updatePhase = useCallback((id: string, patch: Partial<JourneyPhase>) => {
-    setState((prev) => ({
-      ...prev,
-      phases: prev.phases
-        .map((p) => (p.id === id ? { ...p, ...patch } : p))
-        .sort((a, b) => a.startDay - b.startDay),
-    }));
-  }, []);
+  const updatePhase = useCallback(
+    (id: string, patch: Partial<JourneyPhase>) => {
+      setState((prev) => ({
+        ...prev,
+        phases: prev.phases
+          .map((p) => (p.id === id ? { ...p, ...patch } : p))
+          .sort((a, b) => a.startDay - b.startDay),
+      }));
+      syncProfile(450);
+    },
+    [syncProfile]
+  );
 
-  const deletePhase = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      phases: prev.phases.filter((p) => p.id !== id),
-    }));
-  }, []);
+  const deletePhase = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        phases: prev.phases.filter((p) => p.id !== id),
+      }));
+      syncProfile(200);
+    },
+    [syncProfile]
+  );
 
   const setTopicStatus = useCallback(
     (subjectId: string, topicId: string, status: TopicStatus) => {
@@ -753,8 +1253,9 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
               }
         ),
       }));
+      syncProfile(150);
     },
-    []
+    [syncProfile]
   );
 
   const updateTopic = useCallback(
@@ -772,8 +1273,9 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
               }
         ),
       }));
+      syncProfile(450);
     },
-    []
+    [syncProfile]
   );
 
   const addCustomTopic = useCallback(
@@ -801,188 +1303,291 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
               }
         ),
       }));
+      syncProfile(150);
     },
-    []
+    [syncProfile]
   );
 
-  const deleteTopic = useCallback((subjectId: string, topicId: string) => {
-    setState((prev) => ({
-      ...prev,
-      subjects: prev.subjects.map((sub) =>
-        sub.id !== subjectId
-          ? sub
-          : {
-              ...sub,
-              topics: sub.topics.filter((t) => t.id !== topicId),
+  const deleteTopic = useCallback(
+    (subjectId: string, topicId: string) => {
+      setState((prev) => ({
+        ...prev,
+        subjects: prev.subjects.map((sub) =>
+          sub.id !== subjectId
+            ? sub
+            : {
+                ...sub,
+                topics: sub.topics.filter((t) => t.id !== topicId),
+              }
+        ),
+      }));
+      syncProfile(150);
+    },
+    [syncProfile]
+  );
+
+  const addSubject = useCallback(
+    (subject: Omit<SubjectTrack, 'id' | 'topics'>) => {
+      setState((prev) => ({
+        ...prev,
+        subjects: [
+          ...prev.subjects,
+          {
+            ...subject,
+            id: createId('subj'),
+            topics: [],
+          },
+        ],
+      }));
+      syncProfile(150);
+    },
+    [syncProfile]
+  );
+
+  const addDsaProblem = useCallback(
+    (problem: Omit<DsaProblem, 'id' | 'createdAt'>) => {
+      const newProblem: DsaProblem = {
+        ...problem,
+        id: createId('dsa'),
+        createdAt: new Date().toISOString(),
+      };
+      setState((prev) => ({
+        ...prev,
+        dsaProblems: [newProblem, ...prev.dsaProblems],
+      }));
+      scheduleCloudSync(`dsa-${newProblem.id}`, async () => {
+        if (userRef.current) {
+          await upsertDsaProblemRow(userRef.current.id, newProblem);
+        }
+      });
+    },
+    [scheduleCloudSync]
+  );
+
+  const updateDsaProblem = useCallback(
+    (id: string, patch: Partial<DsaProblem>) => {
+      setState((prev) => {
+        const nextList = prev.dsaProblems.map((p) =>
+          p.id === id ? { ...p, ...patch } : p
+        );
+        const updated = nextList.find((p) => p.id === id);
+        if (updated) {
+          scheduleCloudSync(`dsa-${id}`, async () => {
+            if (userRef.current) {
+              await upsertDsaProblemRow(userRef.current.id, updated);
             }
-      ),
-    }));
-  }, []);
+          });
+        }
+        return { ...prev, dsaProblems: nextList };
+      });
+    },
+    [scheduleCloudSync]
+  );
 
-  const addSubject = useCallback((subject: Omit<SubjectTrack, 'id' | 'topics'>) => {
-    setState((prev) => ({
-      ...prev,
-      subjects: [
-        ...prev.subjects,
-        {
-          ...subject,
-          id: createId('subj'),
-          topics: [],
-        },
-      ],
-    }));
-  }, []);
-
-  const addDsaProblem = useCallback((problem: Omit<DsaProblem, 'id' | 'createdAt'>) => {
-    setState((prev) => ({
-      ...prev,
-      dsaProblems: [
-        {
-          ...problem,
-          id: createId('dsa'),
-          createdAt: new Date().toISOString(),
-        },
-        ...prev.dsaProblems,
-      ],
-    }));
-  }, []);
-
-  const updateDsaProblem = useCallback((id: string, patch: Partial<DsaProblem>) => {
-    setState((prev) => ({
-      ...prev,
-      dsaProblems: prev.dsaProblems.map((p) => (p.id === id ? { ...p, ...patch } : p)),
-    }));
-  }, []);
-
-  const deleteDsaProblem = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      dsaProblems: prev.dsaProblems.filter((p) => p.id !== id),
-    }));
-  }, []);
-
-  const toggleEnglishItem = useCallback((date: string, itemId: string) => {
-    setState((prev) => {
-      const log = getOrCreateEnglishLog(prev, date);
-      return {
+  const deleteDsaProblem = useCallback(
+    (id: string) => {
+      setState((prev) => ({
         ...prev,
-        englishLogs: {
-          ...prev.englishLogs,
-          [date]: {
-            ...log,
-            items: log.items.map((item) =>
-              item.id === itemId ? { ...item, completed: !item.completed } : item
-            ),
-          },
-        },
-      };
-    });
-  }, []);
+        dsaProblems: prev.dsaProblems.filter((p) => p.id !== id),
+      }));
+      scheduleCloudSync(`dsa-del-${id}`, async () => {
+        if (userRef.current) {
+          await deleteDsaProblemRow(userRef.current.id, id);
+        }
+      });
+    },
+    [scheduleCloudSync]
+  );
 
-  const updateEnglishNotes = useCallback((date: string, notes: string) => {
-    setState((prev) => {
-      const log = getOrCreateEnglishLog(prev, date);
-      return {
-        ...prev,
-        englishLogs: {
-          ...prev.englishLogs,
-          [date]: {
-            ...log,
-            notes,
+  const toggleEnglishItem = useCallback(
+    (date: string, itemId: string) => {
+      setState((prev) => {
+        const log = getOrCreateEnglishLog(prev, date);
+        const nextLog = {
+          ...log,
+          items: log.items.map((item) =>
+            item.id === itemId ? { ...item, completed: !item.completed } : item
+          ),
+        };
+        scheduleCloudSync(`eng-${date}`, async () => {
+          if (userRef.current) {
+            await pushEnglishLogRow(userRef.current.id, nextLog);
+          }
+        });
+        return {
+          ...prev,
+          englishLogs: {
+            ...prev.englishLogs,
+            [date]: nextLog,
           },
-        },
-      };
-    });
-  }, []);
+        };
+      });
+    },
+    [scheduleCloudSync]
+  );
+
+  const updateEnglishNotes = useCallback(
+    (date: string, notes: string) => {
+      setState((prev) => {
+        const log = getOrCreateEnglishLog(prev, date);
+        const nextLog = { ...log, notes };
+        scheduleCloudSync(
+          `eng-${date}`,
+          async () => {
+            if (userRef.current) {
+              await pushEnglishLogRow(userRef.current.id, nextLog);
+            }
+          },
+          450
+        );
+        return {
+          ...prev,
+          englishLogs: {
+            ...prev.englishLogs,
+            [date]: nextLog,
+          },
+        };
+      });
+    },
+    [scheduleCloudSync]
+  );
 
   const updateEnglishItemDuration = useCallback(
     (date: string, itemId: string, durationMinutes: number) => {
       setState((prev) => {
         const log = getOrCreateEnglishLog(prev, date);
+        const nextLog = {
+          ...log,
+          items: log.items.map((item) =>
+            item.id === itemId
+              ? { ...item, durationMinutes: Math.max(1, durationMinutes) }
+              : item
+          ),
+        };
+        scheduleCloudSync(
+          `eng-${date}`,
+          async () => {
+            if (userRef.current) {
+              await pushEnglishLogRow(userRef.current.id, nextLog);
+            }
+          },
+          400
+        );
         return {
           ...prev,
           englishLogs: {
             ...prev.englishLogs,
-            [date]: {
-              ...log,
-              items: log.items.map((item) =>
-                item.id === itemId
-                  ? { ...item, durationMinutes: Math.max(1, durationMinutes) }
-                  : item
-              ),
-            },
+            [date]: nextLog,
           },
         };
       });
     },
-    []
+    [scheduleCloudSync]
   );
 
   const updateFitnessLog = useCallback(
     (date: string, patch: Partial<FitnessDailyLog>) => {
       setState((prev) => {
         const existing = getOrCreateFitnessLog(prev, date);
+        const nextLog = { ...existing, ...patch };
+        scheduleCloudSync(
+          `fit-${date}`,
+          async () => {
+            if (userRef.current) {
+              await pushFitnessLogRow(userRef.current.id, nextLog);
+            }
+          },
+          300
+        );
         return {
           ...prev,
           fitnessLogs: {
             ...prev.fitnessLogs,
-            [date]: {
-              ...existing,
-              ...patch,
-            },
+            [date]: nextLog,
           },
         };
       });
     },
-    []
+    [scheduleCloudSync]
   );
 
   const addJobApplication = useCallback(
     (job: Omit<JobApplication, 'id' | 'updatedAt'>) => {
+      const newJob: JobApplication = {
+        ...job,
+        id: createId('job'),
+        updatedAt: new Date().toISOString(),
+      };
       setState((prev) => ({
         ...prev,
-        jobApplications: [
-          {
-            ...job,
-            id: createId('job'),
-            updatedAt: new Date().toISOString(),
-          },
-          ...prev.jobApplications,
-        ],
+        jobApplications: [newJob, ...prev.jobApplications],
       }));
+      scheduleCloudSync(`job-${newJob.id}`, async () => {
+        if (userRef.current) {
+          await upsertJobApplicationRow(userRef.current.id, newJob);
+        }
+      });
     },
-    []
+    [scheduleCloudSync]
   );
 
-  const updateJobApplication = useCallback((id: string, patch: Partial<JobApplication>) => {
-    setState((prev) => ({
-      ...prev,
-      jobApplications: prev.jobApplications.map((j) =>
-        j.id === id ? { ...j, ...patch, updatedAt: new Date().toISOString() } : j
-      ),
-    }));
-  }, []);
+  const updateJobApplication = useCallback(
+    (id: string, patch: Partial<JobApplication>) => {
+      setState((prev) => {
+        const nextList = prev.jobApplications.map((j) =>
+          j.id === id ? { ...j, ...patch, updatedAt: new Date().toISOString() } : j
+        );
+        const updated = nextList.find((j) => j.id === id);
+        if (updated) {
+          scheduleCloudSync(`job-${id}`, async () => {
+            if (userRef.current) {
+              await upsertJobApplicationRow(userRef.current.id, updated);
+            }
+          });
+        }
+        return { ...prev, jobApplications: nextList };
+      });
+    },
+    [scheduleCloudSync]
+  );
 
-  const deleteJobApplication = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      jobApplications: prev.jobApplications.filter((j) => j.id !== id),
-    }));
-  }, []);
+  const deleteJobApplication = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        jobApplications: prev.jobApplications.filter((j) => j.id !== id),
+      }));
+      scheduleCloudSync(`job-del-${id}`, async () => {
+        if (userRef.current) {
+          await deleteJobApplicationRow(userRef.current.id, id);
+        }
+      });
+    },
+    [scheduleCloudSync]
+  );
 
   const exportBackup = useCallback(() => {
     return defaultStorageAdapter.exportJson(state);
   }, [state]);
 
-  const importBackup = useCallback((json: string) => {
-    const imported = defaultStorageAdapter.importJson(json);
-    setState(imported);
-  }, []);
+  const importBackup = useCallback(
+    (json: string) => {
+      const imported = defaultStorageAdapter.importJson(json);
+      setState(imported);
+      if (userRef.current) {
+        void executeCloudOp(() => pushFullStateToCloud(userRef.current!.id, imported));
+      }
+    },
+    [executeCloudOp]
+  );
 
   const resetAllData = useCallback(() => {
     const fresh = defaultStorageAdapter.reset();
     setState(fresh);
-  }, []);
+    if (userRef.current) {
+      void executeCloudOp(() => resetUserCloudData(userRef.current!.id, fresh));
+    }
+  }, [executeCloudOp]);
 
   const value = useMemo<TrackerContextValue>(
     () => ({
@@ -992,6 +1597,18 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
       setSelectedDate,
       activeTab,
       setActiveTab,
+      isCloudConfigured: isSupabaseConfigured,
+      user,
+      authLoading,
+      hydratingCloud,
+      syncStatus,
+      lastSyncedAt,
+      syncError,
+      signInWithEmail,
+      signUpWithEmail,
+      sendPasswordReset,
+      signOut,
+      syncNow,
       updateSettings,
       toggleSubtopic,
       togglePracticalTask,
@@ -1044,6 +1661,17 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
       todayStr,
       selectedDate,
       activeTab,
+      user,
+      authLoading,
+      hydratingCloud,
+      syncStatus,
+      lastSyncedAt,
+      syncError,
+      signInWithEmail,
+      signUpWithEmail,
+      sendPasswordReset,
+      signOut,
+      syncNow,
       updateSettings,
       toggleSubtopic,
       togglePracticalTask,
