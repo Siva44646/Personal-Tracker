@@ -2,6 +2,8 @@ import {
   AlertCircle,
   CheckCircle2,
   Cloud,
+  Eye,
+  EyeOff,
   KeyRound,
   Loader2,
   Lock,
@@ -17,25 +19,34 @@ export const AuthView: React.FC = () => {
     signInWithEmail,
     signUpWithEmail,
     sendPasswordReset,
+    resendConfirmationEmail,
   } = useTracker();
 
   const [mode, setMode] = useState<'login' | 'signup' | 'reset'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [showResendVerification, setShowResendVerification] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setMessage(null);
+    setShowResendVerification(false);
     setSubmitting(true);
 
     try {
       if (mode === 'login') {
         const res = await signInWithEmail(email.trim(), password);
-        if (res.error) setError(res.error);
+        if (res.error) {
+          setError(res.error);
+          if (res.error.toLowerCase().includes('not confirmed')) {
+            setShowResendVerification(true);
+          }
+        }
       } else if (mode === 'signup') {
         if (password.length < 6) {
           setError('Password must be at least 6 characters.');
@@ -48,6 +59,7 @@ export const AuthView: React.FC = () => {
           setMessage(
             'Account created! Check your email inbox to confirm your address, then sign in.'
           );
+          setShowResendVerification(true);
           setMode('login');
         }
       } else {
@@ -57,6 +69,22 @@ export const AuthView: React.FC = () => {
         } else {
           setMessage('Password reset link sent to your email.');
         }
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!email.trim()) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await resendConfirmationEmail(email.trim());
+      if (res.error) {
+        setError(res.error);
+      } else {
+        setMessage('Confirmation email sent again. Check your inbox and spam folder.');
       }
     } finally {
       setSubmitting(false);
@@ -148,9 +176,20 @@ VITE_SUPABASE_ANON_KEY=YOUR_ANON_OR_PUBLISHABLE_KEY`}
             </div>
 
             {error && (
-              <div className="p-3 rounded-xl border border-rose-500/35 bg-rose-500/10 text-rose-300 text-xs flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{error}</span>
+              <div className="p-3 rounded-xl border border-rose-500/35 bg-rose-500/10 text-rose-300 text-xs space-y-2">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+                {showResendVerification && (
+                  <button
+                    type="button"
+                    onClick={() => void handleResendVerification()}
+                    className="underline underline-offset-4 text-white font-medium cursor-pointer"
+                  >
+                    Resend confirmation email
+                  </button>
+                )}
               </div>
             )}
 
@@ -188,7 +227,7 @@ VITE_SUPABASE_ANON_KEY=YOUR_ANON_OR_PUBLISHABLE_KEY`}
                   <div className="relative">
                     <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
-                      type="password"
+                      type={showPassword ? 'text' : 'password'}
                       required
                       minLength={6}
                       autoComplete={
@@ -197,8 +236,20 @@ VITE_SUPABASE_ANON_KEY=YOUR_ANON_OR_PUBLISHABLE_KEY`}
                       placeholder="At least 6 characters"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-white/[0.14] bg-black text-white text-sm focus:outline-none focus:border-white/40"
+                      className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-white/[0.14] bg-black text-white text-sm focus:outline-none focus:border-white/40"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white cursor-pointer"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
                   </div>
                 </div>
               )}

@@ -19,6 +19,7 @@ import { useTracker } from '../context/TrackerContext';
 import type { NavTab } from '../types/tracker';
 import { getJourneyDayInfo } from '../utils/date';
 import { computeSequentialSchedule } from '../utils/trackerEngine';
+import { AccountMenu } from './AccountMenu';
 import { SyncStatusBadge } from './SyncStatusBadge';
 
 interface NavItem {
@@ -205,23 +206,28 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
       </aside>
 
       {/* Mobile Header */}
-      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-3 border-b border-white/[0.08] bg-black/90 backdrop-blur-xl">
-        <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-white text-black text-xs font-bold shadow-[0_0_16px_rgba(255,255,255,0.18)]">
+      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-2 px-3 sm:px-4 py-3 border-b border-white/[0.08] bg-black/90 backdrop-blur-xl">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-black text-xs font-bold shadow-[0_0_16px_rgba(255,255,255,0.18)]">
             A90
           </span>
-          <div>
-            <p className="text-sm font-semibold text-white leading-tight">AI Dev 90</p>
-            <p className="text-[11px] text-zinc-400 leading-tight">{dayBadgeText}</p>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-white leading-tight truncate">
+              AI Dev 90
+            </p>
+            <p className="text-[11px] text-zinc-400 leading-tight truncate">
+              {dayBadgeText}
+            </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
           <SyncStatusBadge />
+          <AccountMenu />
           <button
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
             aria-label="Open navigation menu"
-            className="p-2 rounded-xl border border-white/[0.1] bg-white/[0.04] text-white active:scale-95 transition-transform"
+            className="p-2 rounded-xl border border-white/[0.1] bg-white/[0.04] text-white active:scale-95 transition-transform cursor-pointer"
           >
             {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
           </button>
@@ -262,12 +268,34 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 );
               })}
             </div>
+            {user && (
+              <div className="pt-3 mt-3 border-t border-white/[0.08] space-y-2">
+                <p className="text-[11px] text-zinc-400 truncate px-1">
+                  {user.email}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    void signOut();
+                  }}
+                  className="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border border-rose-500/35 bg-rose-500/10 text-rose-200 text-xs font-semibold cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
 
       {/* Main Content */}
       <main className="relative z-10 flex-1 lg:pl-64 pb-24 lg:pb-12">
+        <div className="hidden lg:flex items-center justify-end gap-2.5 max-w-6xl mx-auto px-8 pt-5 -mb-2">
+          <SyncStatusBadge />
+          <AccountMenu showEmail />
+        </div>
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
           {children}
         </div>

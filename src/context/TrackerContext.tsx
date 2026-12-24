@@ -91,6 +91,7 @@ interface TrackerContextValue {
     password: string
   ) => Promise<{ error: string | null; needsEmailVerification?: boolean }>;
   sendPasswordReset: (email: string) => Promise<{ error: string | null }>;
+  resendConfirmationEmail: (email: string) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
   syncNow: () => Promise<void>;
 
@@ -241,6 +242,7 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
   const hasPendingDirtyRef = useRef<boolean>(false);
   const lastLocalWriteAtRef = useRef<number>(0);
   const inflightSyncCountRef = useRef<number>(0);
+  const hydrateInFlightRef = useRef<Promise<void> | null>(null);
 
   // Keep todayStr updated if midnight passes
   useEffect(() => {
@@ -325,48 +327,57 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
         setSyncStatus('offline');
         return;
       }
-
-      if (isInitialLogin) {
-        setHydratingCloud(true);
+      if (hydrateInFlightRef.current) {
+        return hydrateInFlightRef.current;
       }
-      setSyncStatus('syncing');
-      setSyncError(null);
 
-      try {
-        const cloud = await fetchUserCloudState(authUser.id);
-        const migrationKey = `${MIGRATION_FLAG_PREFIX}${authUser.id}`;
-        const alreadyMigrated = window.localStorage.getItem(migrationKey) === '1';
-        const localSnapshot = defaultStorageAdapter.load();
-
-        if (!cloud.exists) {
-          await pushFullStateToCloud(authUser.id, localSnapshot);
-          window.localStorage.setItem(migrationKey, '1');
-          setState(localSnapshot);
-        } else if (
-          isInitialLogin &&
-          !alreadyMigrated &&
-          hasMeaningfulProgress(localSnapshot)
-        ) {
-          const merged = mergeStatesPreservingProgress(cloud.state, localSnapshot);
-          await pushFullStateToCloud(authUser.id, merged);
-          window.localStorage.setItem(migrationKey, '1');
-          setState(merged);
-        } else {
-          window.localStorage.setItem(migrationKey, '1');
-          setState(cloud.state);
+      const run = (async () => {
+        if (isInitialLogin) {
+          setHydratingCloud(true);
         }
+        setSyncStatus('syncing');
+        setSyncError(null);
 
-        hasPendingDirtyRef.current = false;
-        setLastSyncedAt(new Date().toISOString());
-        setSyncStatus('synced');
-      } catch (err) {
-        setSyncStatus(
-          typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error'
-        );
-        setSyncError(err instanceof Error ? err.message : 'Failed to load cloud data');
-      } finally {
-        setHydratingCloud(false);
-      }
+        try {
+          const cloud = await fetchUserCloudState(authUser.id);
+          const migrationKey = `${MIGRATION_FLAG_PREFIX}${authUser.id}`;
+          const alreadyMigrated = window.localStorage.getItem(migrationKey) === '1';
+          const localSnapshot = defaultStorageAdapter.load();
+
+          if (!cloud.exists) {
+            await pushFullStateToCloud(authUser.id, localSnapshot);
+            window.localStorage.setItem(migrationKey, '1');
+            setState(localSnapshot);
+          } else if (
+            isInitialLogin &&
+            !alreadyMigrated &&
+            hasMeaningfulProgress(localSnapshot)
+          ) {
+            const merged = mergeStatesPreservingProgress(cloud.state, localSnapshot);
+            await pushFullStateToCloud(authUser.id, merged);
+            window.localStorage.setItem(migrationKey, '1');
+            setState(merged);
+          } else {
+            window.localStorage.setItem(migrationKey, '1');
+            setState(cloud.state);
+          }
+
+          hasPendingDirtyRef.current = false;
+          setLastSyncedAt(new Date().toISOString());
+          setSyncStatus('synced');
+        } catch (err) {
+          setSyncStatus(
+            typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error'
+          );
+          setSyncError(err instanceof Error ? err.message : 'Failed to load cloud data');
+        } finally {
+          setHydratingCloud(false);
+          hydrateInFlightRef.current = null;
+        }
+      })();
+
+      hydrateInFlightRef.current = run;
+      return run;
     },
     []
   );
@@ -381,6 +392,7 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
     supabase.auth.getSession().then(({ data }) => {
       if (!mounted) return;
       const sessionUser = data.session?.user ?? null;
+      userRef.current = sessionUser;
       setUser(sessionUser);
       setAuthLoading(false);
       if (sessionUser) {
@@ -393,6 +405,7 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
     } = supabase.auth.onAuthStateChange((event, session) => {
       const nextUser = session?.user ?? null;
       const prevUserId = userRef.current?.id;
+      userRef.current = nextUser;
       setUser(nextUser);
       setAuthLoading(false);
 
@@ -478,13 +491,22 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const signInWithEmail = useCallback(async (email: string, password: string) => {
     if (!supabase) return { error: 'Supabase is not configured.' };
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim().toLowerCase(),
+      password,
+    });
     return { error: error ? error.message : null };
   }, []);
 
   const signUpWithEmail = useCallback(async (email: string, password: string) => {
     if (!supabase) return { error: 'Supabase is not configured.' };
-    const { data, error } = await supabase.auth.signUp({ email, password });
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim().toLowerCase(),
+      password,
+      options: {
+        emailRedirectTo: window.location.origin,
+      },
+    });
     if (error) return { error: error.message };
     const needsEmailVerification = !data.session;
     return { error: null, needsEmailVerification };
@@ -492,16 +514,44 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const sendPasswordReset = useCallback(async (email: string) => {
     if (!supabase) return { error: 'Supabase is not configured.' };
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: window.location.origin,
+    const { error } = await supabase.auth.resetPasswordForEmail(
+      email.trim().toLowerCase(),
+      {
+        redirectTo: window.location.origin,
+      }
+    );
+    return { error: error ? error.message : null };
+  }, []);
+
+  const resendConfirmationEmail = useCallback(async (email: string) => {
+    if (!supabase) return { error: 'Supabase is not configured.' };
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email: email.trim().toLowerCase(),
+      options: {
+        emailRedirectTo: window.location.origin,
+      },
     });
     return { error: error ? error.message : null };
   }, []);
 
   const signOut = useCallback(async () => {
-    if (!supabase) return;
-    await supabase.auth.signOut();
+    for (const timer of pendingTimersRef.current.values()) {
+      window.clearTimeout(timer);
+    }
+    pendingTimersRef.current.clear();
+    hasPendingDirtyRef.current = false;
+    userRef.current = null;
+    if (supabase) {
+      try {
+        await supabase.auth.signOut();
+      } catch {
+        await supabase.auth.signOut({ scope: 'local' });
+      }
+    }
     setUser(null);
+    setSyncError(null);
+    setSyncStatus('synced');
   }, []);
 
   const syncNow = useCallback(async () => {
@@ -1607,6 +1657,7 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
       signInWithEmail,
       signUpWithEmail,
       sendPasswordReset,
+      resendConfirmationEmail,
       signOut,
       syncNow,
       updateSettings,
@@ -1670,6 +1721,7 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
       signInWithEmail,
       signUpWithEmail,
       sendPasswordReset,
+      resendConfirmationEmail,
       signOut,
       syncNow,
       updateSettings,

@@ -347,6 +347,8 @@ export async function fetchUserCloudState(
     (habitsRes.data?.length ?? 0) > 0 ||
     (dailyLogsRes.data?.length ?? 0) > 0 ||
     (dsaRes.data?.length ?? 0) > 0 ||
+    (englishRes.data?.length ?? 0) > 0 ||
+    (fitnessRes.data?.length ?? 0) > 0 ||
     (jobsRes.data?.length ?? 0) > 0;
 
   if (!hasCloudData) {
