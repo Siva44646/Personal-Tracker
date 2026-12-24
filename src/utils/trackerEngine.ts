@@ -9,18 +9,18 @@ import type {
   DailyHabitLog,
   DailyLog,
   DailyTaskItem,
-  DayCurriculumState,
   DsaProblem,
   EnglishDailyLog,
   EnglishTemplateItem,
   FitnessDailyLog,
   JourneyPhase,
+  LearningDayProgress,
   RoadmapDay,
   RoadmapProject,
   ScheduleTemplateItem,
   SubjectTrack,
 } from '../types/tracker';
-import { addDays, diffDays, getJourneyDayInfo } from './date';
+import { addDays, diffDays } from './date';
 
 export function createId(prefix = 'id'): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -128,53 +128,312 @@ export function syncTemplateToDailyLog(
   };
 }
 
-export function getRoadmapDayForDate(
-  state: AppState,
-  date: string
-): {
-  rawDay: number;
-  dayNumber: number | null;
-  roadmapDay: RoadmapDay | null;
-} {
-  const rawDay = diffDays(state.settings.startDate, date) + 1;
-  if (rawDay < 1 || rawDay > state.settings.targetDays) {
-    return { rawDay, dayNumber: null, roadmapDay: null };
-  }
-  const roadmapDay =
-    state.roadmapDays.find((d) => d.dayNumber === rawDay) ?? null;
-  return { rawDay, dayNumber: rawDay, roadmapDay };
+// =============================================================================
+// SEQUENTIAL, DATE-AWARE MANUAL PROGRESSION ENGINE
+// =============================================================================
+
+export interface SequentialDaySchedule {
+  dayNumber: number;
+  plannedDate: string; // Originally planned date for this learning day
+  activeDate: string; // Actual completion date if done, today if active/overdue, or future projected date
+  completed: boolean;
+  completedOnDate?: string;
+  isCurrent: boolean;
+  isLocked: boolean;
+  missedDates: string[]; // Calendar dates < today where this day was planned/pending and not yet completed
 }
 
-export function getOrCreateDayCurriculum(
+export type DateSlotStatus =
+  | 'before-start'
+  | 'completed'
+  | 'missed-on-date'
+  | 'missed-pending'
+  | 'active-today'
+  | 'unlocked-upcoming'
+  | 'locked-future'
+  | 'after-end';
+
+export interface ResolvedDateSlot {
+  date: string;
+  dayNumber: number | null;
+  roadmapDay: RoadmapDay | null;
+  status: DateSlotStatus;
+  plannedDate: string | null;
+  completedOnDate?: string;
+  isLocked: boolean;
+}
+
+export interface SequentialScheduleResult {
+  currentLearningDay: number; // 1..targetDays (first incomplete day, or targetDays when all complete)
+  allDaysCompleted: boolean;
+  completedDaysCount: number;
+  todayCalendarSlotDay: number; // Calendar-elapsed day index (for reference vs learning progress)
+  daySchedules: Record<number, SequentialDaySchedule>;
+  missedCalendarDates: Array<{ date: string; dayNumber: number; topic: string }>;
+  calendarDates: string[]; // All calendar dates from startDate through projected end date
+  projectedEndDate: string;
+}
+
+export function getOrCreateLearningDayProgress(
   state: AppState,
-  date: string
-): DayCurriculumState {
-  const existing = state.dayCurriculumLogs[date];
-  const { roadmapDay } = getRoadmapDayForDate(state, date);
-  const expectedSubtopics = roadmapDay ? roadmapDay.subtopics.length : 0;
+  dayNumber: number
+): LearningDayProgress {
+  const existing = state.dayProgress[dayNumber];
+  const roadmapDay = state.roadmapDays.find((d) => d.dayNumber === dayNumber);
+  const expectedSubs = roadmapDay ? roadmapDay.subtopics.length : 0;
 
   if (existing) {
-    if (existing.subtopicsCompleted.length === expectedSubtopics) {
+    if (existing.subtopicsCompleted.length === expectedSubs) {
       return existing;
     }
-    const normalized = Array.from(
-      { length: expectedSubtopics },
-      (_, idx) => existing.subtopicsCompleted[idx] ?? false
-    );
     return {
       ...existing,
-      subtopicsCompleted: normalized,
-      rescheduledItems: existing.rescheduledItems ?? [],
+      subtopicsCompleted: Array.from(
+        { length: expectedSubs },
+        (_, idx) => existing.subtopicsCompleted[idx] ?? false
+      ),
     };
   }
 
   return {
-    date,
-    subtopicsCompleted: Array.from({ length: expectedSubtopics }, () => false),
+    dayNumber,
+    subtopicsCompleted: Array.from({ length: expectedSubs }, () => false),
     practicalCompleted: false,
     notes: '',
-    dayMarkedCompleted: false,
-    rescheduledItems: [],
+    completed: false,
+  };
+}
+
+export function computeSequentialSchedule(
+  state: AppState,
+  todayStr: string
+): SequentialScheduleResult {
+  const { startDate, targetDays } = state.settings;
+  const safeTarget = Math.max(1, Math.floor(targetDays));
+
+  // First incomplete day is the current unlocked learning day
+  let currentLearningDay = safeTarget;
+  let allDaysCompleted = true;
+  let completedDaysCount = 0;
+
+  for (let d = 1; d <= safeTarget; d += 1) {
+    if (state.dayProgress[d]?.completed) {
+      completedDaysCount += 1;
+    } else if (allDaysCompleted) {
+      currentLearningDay = d;
+      allDaysCompleted = false;
+    }
+  }
+
+  const daySchedules: Record<number, SequentialDaySchedule> = {};
+  const missedCalendarDates: Array<{ date: string; dayNumber: number; topic: string }> =
+    [];
+
+  let prevAnchorDate: string = startDate;
+
+  for (let d = 1; d <= safeTarget; d += 1) {
+    const prog = state.dayProgress[d];
+    const isCompleted = Boolean(prog?.completed);
+    const plannedDate: string = d === 1 ? startDate : addDays(prevAnchorDate, 1);
+    const roadmapDay = state.roadmapDays.find((r) => r.dayNumber === d);
+    const topicTitle = roadmapDay?.mainTopic ?? `Day ${d}`;
+
+    if (isCompleted) {
+      const completedOnDate: string = prog?.completedOnDate || plannedDate;
+      const missedDates: string[] = [];
+      if (completedOnDate > plannedDate) {
+        let cursor = plannedDate;
+        while (cursor < completedOnDate && cursor < todayStr) {
+          missedDates.push(cursor);
+          missedCalendarDates.push({
+            date: cursor,
+            dayNumber: d,
+            topic: topicTitle,
+          });
+          cursor = addDays(cursor, 1);
+        }
+      }
+      daySchedules[d] = {
+        dayNumber: d,
+        plannedDate,
+        activeDate: completedOnDate,
+        completed: true,
+        completedOnDate,
+        isCurrent: false,
+        isLocked: false,
+        missedDates,
+      };
+      prevAnchorDate = completedOnDate;
+    } else if (d === currentLearningDay) {
+      const activeDate = todayStr >= plannedDate ? todayStr : plannedDate;
+      const missedDates: string[] = [];
+      if (todayStr > plannedDate) {
+        let cursor = plannedDate;
+        while (cursor < todayStr) {
+          missedDates.push(cursor);
+          missedCalendarDates.push({
+            date: cursor,
+            dayNumber: d,
+            topic: topicTitle,
+          });
+          cursor = addDays(cursor, 1);
+        }
+      }
+      daySchedules[d] = {
+        dayNumber: d,
+        plannedDate,
+        activeDate,
+        completed: false,
+        isCurrent: true,
+        isLocked: false,
+        missedDates,
+      };
+      prevAnchorDate = activeDate;
+    } else {
+      daySchedules[d] = {
+        dayNumber: d,
+        plannedDate,
+        activeDate: plannedDate,
+        completed: false,
+        isCurrent: false,
+        isLocked: true,
+        missedDates: [],
+      };
+      prevAnchorDate = plannedDate;
+    }
+  }
+
+  const projectedEndDate = prevAnchorDate ?? addDays(startDate, safeTarget - 1);
+  const calendarDates: string[] = [];
+  let cursor = startDate;
+  while (cursor <= projectedEndDate) {
+    calendarDates.push(cursor);
+    cursor = addDays(cursor, 1);
+  }
+
+  const rawElapsed = diffDays(startDate, todayStr) + 1;
+  const todayCalendarSlotDay = Math.max(0, Math.min(safeTarget, rawElapsed));
+
+  return {
+    currentLearningDay,
+    allDaysCompleted,
+    completedDaysCount,
+    todayCalendarSlotDay,
+    daySchedules,
+    missedCalendarDates,
+    calendarDates,
+    projectedEndDate,
+  };
+}
+
+export function resolveDateToLearningDay(
+  state: AppState,
+  dateStr: string,
+  todayStr: string
+): ResolvedDateSlot {
+  const { startDate } = state.settings;
+  if (dateStr < startDate) {
+    return {
+      date: dateStr,
+      dayNumber: null,
+      roadmapDay: null,
+      status: 'before-start',
+      plannedDate: null,
+      isLocked: true,
+    };
+  }
+
+  const schedule = computeSequentialSchedule(state, todayStr);
+  const entries = Object.values(schedule.daySchedules);
+
+  // 1. Did a day actually complete on this exact date? (Prefer latest if multiple on same day)
+  const completedTodayMatches = entries.filter(
+    (s) => s.completed && s.completedOnDate === dateStr
+  );
+  if (completedTodayMatches.length > 0) {
+    const match = completedTodayMatches[completedTodayMatches.length - 1];
+    const roadmapDay =
+      state.roadmapDays.find((d) => d.dayNumber === match.dayNumber) ?? null;
+    return {
+      date: dateStr,
+      dayNumber: match.dayNumber,
+      roadmapDay,
+      status: 'completed',
+      plannedDate: match.plannedDate,
+      completedOnDate: match.completedOnDate,
+      isLocked: false,
+    };
+  }
+
+  // 2. Was this date a missed planned date for an earlier completed day?
+  const missedHistorical = entries.find(
+    (s) => s.completed && s.missedDates.includes(dateStr)
+  );
+  if (missedHistorical) {
+    const roadmapDay =
+      state.roadmapDays.find((d) => d.dayNumber === missedHistorical.dayNumber) ??
+      null;
+    return {
+      date: dateStr,
+      dayNumber: missedHistorical.dayNumber,
+      roadmapDay,
+      status: 'missed-on-date',
+      plannedDate: missedHistorical.plannedDate,
+      completedOnDate: missedHistorical.completedOnDate,
+      isLocked: false,
+    };
+  }
+
+  // 3. Does this date map to the current active learning day?
+  const currentSched = schedule.daySchedules[schedule.currentLearningDay];
+  if (currentSched && !currentSched.completed) {
+    if (
+      dateStr >= currentSched.plannedDate &&
+      dateStr <= currentSched.activeDate
+    ) {
+      const roadmapDay =
+        state.roadmapDays.find((d) => d.dayNumber === currentSched.dayNumber) ??
+        null;
+      const isPast = dateStr < todayStr;
+      const status: DateSlotStatus = isPast
+        ? 'missed-pending'
+        : dateStr === todayStr
+        ? 'active-today'
+        : 'unlocked-upcoming';
+
+      return {
+        date: dateStr,
+        dayNumber: currentSched.dayNumber,
+        roadmapDay,
+        status,
+        plannedDate: currentSched.plannedDate,
+        isLocked: false,
+      };
+    }
+  }
+
+  // 4. Future locked learning days
+  const futureMatch = entries.find((s) => s.isLocked && s.plannedDate === dateStr);
+  if (futureMatch) {
+    const roadmapDay =
+      state.roadmapDays.find((d) => d.dayNumber === futureMatch.dayNumber) ?? null;
+    return {
+      date: dateStr,
+      dayNumber: futureMatch.dayNumber,
+      roadmapDay,
+      status: 'locked-future',
+      plannedDate: futureMatch.plannedDate,
+      isLocked: true,
+    };
+  }
+
+  return {
+    date: dateStr,
+    dayNumber: null,
+    roadmapDay: null,
+    status: 'after-end',
+    plannedDate: null,
+    isLocked: true,
   };
 }
 
@@ -230,11 +489,12 @@ export function getHabitStatsForDate(
   dayNumber: number | null
 ): HabitDayStats {
   const log = getOrCreateHabitLog(state, date);
-  const effectiveDay = dayNumber ?? Math.max(1, diffDays(state.settings.startDate, date) + 1);
+  const effectiveDay =
+    dayNumber ?? Math.max(1, diffDays(state.settings.startDate, date) + 1);
 
   const requiredKeys: DailyHabitKey[] = [];
   for (const def of HABIT_DEFINITIONS) {
-    if (def.weeklyTarget) continue; // Java revision is twice-weekly, not daily required
+    if (def.weeklyTarget) continue;
     if (def.startsAtDay && effectiveDay < def.startsAtDay) continue;
     requiredKeys.push(def.key);
   }
@@ -282,32 +542,23 @@ export interface CurriculumDayStats {
   curriculumMinutes: number;
 }
 
-export function getCurriculumDayStats(
+export function getLearningDayStats(
   roadmapDay: RoadmapDay | null,
-  curriculum: DayCurriculumState
+  progress: LearningDayProgress | null
 ): CurriculumDayStats {
-  const subDone = curriculum.subtopicsCompleted.filter(Boolean).length;
-  const resDone = curriculum.rescheduledItems.filter((r) => r.completed).length;
-
-  if (!roadmapDay) {
-    const resTotal = curriculum.rescheduledItems.length;
-    const pct = resTotal > 0 ? Math.round((resDone / resTotal) * 100) : 0;
-    const mins = curriculum.rescheduledItems
-      .filter((r) => r.completed)
-      .reduce((sum, r) => sum + r.estimatedMinutes, 0);
+  if (!roadmapDay || !progress) {
     return {
-      completedLearningTasks: resDone,
-      totalLearningTasks: resTotal,
-      learningPercent: pct,
-      allLearningDone: resTotal > 0 ? resDone === resTotal : true,
-      curriculumMinutes: curriculum.actualMinutes ?? mins,
+      completedLearningTasks: 0,
+      totalLearningTasks: 0,
+      learningPercent: 0,
+      allLearningDone: false,
+      curriculumMinutes: 0,
     };
   }
 
-  const totalLearningTasks =
-    roadmapDay.subtopics.length + 1 + curriculum.rescheduledItems.length;
-  const completedLearningTasks =
-    subDone + (curriculum.practicalCompleted ? 1 : 0) + resDone;
+  const subDone = progress.subtopicsCompleted.filter(Boolean).length;
+  const totalLearningTasks = roadmapDay.subtopics.length + 1; // subtopics + practical coding task
+  const completedLearningTasks = subDone + (progress.practicalCompleted ? 1 : 0);
   const learningPercent =
     totalLearningTasks > 0
       ? Math.round((completedLearningTasks / totalLearningTasks) * 100)
@@ -326,29 +577,35 @@ export function getCurriculumDayStats(
     learningPercent,
     allLearningDone: completedLearningTasks === totalLearningTasks,
     curriculumMinutes:
-      curriculum.actualMinutes !== undefined
-        ? curriculum.actualMinutes
+      progress.actualMinutes !== undefined
+        ? progress.actualMinutes
         : proportionalMinutes,
   };
 }
 
-export function canMarkDayCompleted(
+export function canCompleteLearningDay(
   state: AppState,
-  date: string
+  dayNumber: number,
+  activeDate: string
 ): { canComplete: boolean; reasons: string[] } {
-  const { dayNumber, roadmapDay } = getRoadmapDayForDate(state, date);
-  const curriculum = getOrCreateDayCurriculum(state, date);
-  const curStats = getCurriculumDayStats(roadmapDay, curriculum);
-  const habitStats = getHabitStatsForDate(state, date, dayNumber);
+  const roadmapDay =
+    state.roadmapDays.find((d) => d.dayNumber === dayNumber) ?? null;
+  const progress = getOrCreateLearningDayProgress(state, dayNumber);
+  const curStats = getLearningDayStats(roadmapDay, progress);
+  const habitStats = getHabitStatsForDate(state, activeDate, dayNumber);
 
   const reasons: string[] = [];
   if (!curStats.allLearningDone) {
     const rem = curStats.totalLearningTasks - curStats.completedLearningTasks;
-    reasons.push(`Finish ${rem} remaining learning task${rem === 1 ? '' : 's'} (subtopics & coding task)`);
+    reasons.push(
+      `Finish ${rem} remaining Day ${dayNumber} learning task${rem === 1 ? '' : 's'} (subtopics & coding task)`
+    );
   }
   if (!habitStats.allRequiredDone) {
     const remH = habitStats.totalRequiredCount - habitStats.completedRequiredCount;
-    reasons.push(`Finish ${remH} remaining required daily habit${remH === 1 ? '' : 's'}`);
+    reasons.push(
+      `Finish ${remH} remaining required daily habit${remH === 1 ? '' : 's'} for ${activeDate}`
+    );
   }
 
   return {
@@ -421,6 +678,7 @@ export function getDayTaskStats(tasks: DailyTaskItem[]): DayTaskStats {
 export interface CombinedDayProgress {
   date: string;
   dayNumber: number | null;
+  slotStatus: DateSlotStatus;
   completionPercent: number;
   completedTasks: number;
   totalTasks: number;
@@ -437,10 +695,12 @@ export function getCombinedDayProgress(
   date: string,
   todayStr: string
 ): CombinedDayProgress {
-  const { dayNumber, roadmapDay } = getRoadmapDayForDate(state, date);
-  const curriculum = getOrCreateDayCurriculum(state, date);
-  const curriculumStats = getCurriculumDayStats(roadmapDay, curriculum);
-  const habitStats = getHabitStatsForDate(state, date, dayNumber);
+  const resolved = resolveDateToLearningDay(state, date, todayStr);
+  const dayProg = resolved.dayNumber
+    ? getOrCreateLearningDayProgress(state, resolved.dayNumber)
+    : null;
+  const curriculumStats = getLearningDayStats(resolved.roadmapDay, dayProg);
+  const habitStats = getHabitStatsForDate(state, date, resolved.dayNumber);
   const scheduleLog = state.dailyLogs[date];
   const scheduleStats = scheduleLog
     ? getDayTaskStats(scheduleLog.tasks)
@@ -461,40 +721,36 @@ export function getCombinedDayProgress(
   const completedTasks =
     curriculumStats.completedLearningTasks + habitStats.completedRequiredCount;
 
-  // If roadmap curriculum & habits have no activity yet on a historical v1 date that used dailyLogs,
-  // respect the v1 schedule completion smoothly.
-  const useV1Fallback =
-    completedTasks === 0 &&
-    scheduleStats.totalCount > 0 &&
-    scheduleStats.earnedCredits > 0;
+  const isMissedSlot =
+    resolved.status === 'missed-on-date' || resolved.status === 'missed-pending';
 
-  const completionPercent = useV1Fallback
-    ? scheduleStats.completionPercent
-    : totalTasks > 0
-    ? Math.round((completedTasks / totalTasks) * 100)
-    : 0;
+  const completionPercent =
+    resolved.status === 'completed'
+      ? 100
+      : resolved.status === 'missed-on-date'
+      ? 0
+      : totalTasks > 0
+      ? Math.round((completedTasks / totalTasks) * 100)
+      : 0;
 
-  const studyMinutes = Math.max(
-    scheduleStats.focusedStudyMinutes,
-    curriculumStats.curriculumMinutes + habitStats.habitStudyMinutes
-  );
-
-  const isPast = date < todayStr;
-  const isMissed =
-    isPast &&
-    dayNumber !== null &&
-    !curriculum.dayMarkedCompleted &&
-    completionPercent < 100;
+  const studyMinutes =
+    resolved.status === 'missed-on-date' || resolved.status === 'locked-future'
+      ? scheduleStats.focusedStudyMinutes
+      : Math.max(
+          scheduleStats.focusedStudyMinutes,
+          curriculumStats.curriculumMinutes + habitStats.habitStudyMinutes
+        );
 
   return {
     date,
-    dayNumber,
+    dayNumber: resolved.dayNumber,
+    slotStatus: resolved.status,
     completionPercent,
-    completedTasks: useV1Fallback ? scheduleStats.completedCount : completedTasks,
-    totalTasks: useV1Fallback ? scheduleStats.totalCount : totalTasks,
+    completedTasks,
+    totalTasks,
     studyMinutes,
-    dayMarkedCompleted: curriculum.dayMarkedCompleted,
-    isMissed,
+    dayMarkedCompleted: Boolean(dayProg?.completed && resolved.status === 'completed'),
+    isMissed: isMissedSlot,
     curriculumStats,
     habitStats,
     scheduleStats,
@@ -503,13 +759,12 @@ export function getCombinedDayProgress(
 
 export interface JourneyProgressSummary {
   overallPercent: number;
-  totalEarnedCredits: number;
-  totalCompletedTasks: number;
-  totalPlannedTasks: number;
-  loggedDaysCount: number;
   completedDaysCount: number;
+  targetDays: number;
+  currentLearningDay: number;
+  allDaysCompleted: boolean;
   missedDaysCount: number;
-  missedDates: string[];
+  missedCalendarDates: Array<{ date: string; dayNumber: number; topic: string }>;
   totalFocusedMinutes: number;
 }
 
@@ -517,49 +772,43 @@ export function calculateJourneyProgress(
   state: AppState,
   todayStr: string = state.settings.startDate
 ): JourneyProgressSummary {
-  const { startDate, targetDays } = state.settings;
-  const info = getJourneyDayInfo(startDate, targetDays, todayStr);
+  const schedule = computeSequentialSchedule(state, todayStr);
+  const safeTarget = Math.max(1, Math.floor(state.settings.targetDays));
 
-  let totalEarnedCredits = 0;
-  let totalCompletedTasks = 0;
-  let totalPlannedTasks = 0;
-  let loggedDaysCount = 0;
-  let completedDaysCount = 0;
-  const missedDates: string[] = [];
+  let totalLearningPercent = 0;
   let totalFocusedMinutes = 0;
 
-  for (const dateStr of info.journeyDates) {
-    const dayProg = getCombinedDayProgress(state, dateStr, todayStr);
-    totalPlannedTasks += dayProg.totalTasks;
-    totalCompletedTasks += dayProg.completedTasks;
-    totalEarnedCredits += dayProg.completedTasks;
-    totalFocusedMinutes += dayProg.studyMinutes;
-
-    if (dayProg.completedTasks > 0 || dayProg.dayMarkedCompleted) {
-      loggedDaysCount += 1;
-    }
-    if (dayProg.dayMarkedCompleted) {
-      completedDaysCount += 1;
-    }
-    if (dayProg.isMissed) {
-      missedDates.push(dateStr);
-    }
+  for (let d = 1; d <= safeTarget; d += 1) {
+    const roadmapDay = state.roadmapDays.find((r) => r.dayNumber === d) ?? null;
+    const prog = getOrCreateLearningDayProgress(state, d);
+    const stats = getLearningDayStats(roadmapDay, prog);
+    totalLearningPercent += prog.completed ? 100 : stats.learningPercent;
+    totalFocusedMinutes += stats.curriculumMinutes;
   }
 
-  const overallPercent =
-    totalPlannedTasks > 0
-      ? Math.round((totalEarnedCredits / totalPlannedTasks) * 100)
+  // Include habit/timetable study minutes logged across active dates
+  const habitAndScheduleDates = new Set<string>([
+    ...Object.keys(state.habitLogs),
+    ...Object.keys(state.dailyLogs),
+  ]);
+  for (const dateStr of habitAndScheduleDates) {
+    const habitStats = getHabitStatsForDate(state, dateStr, null);
+    const sched = state.dailyLogs[dateStr]
+      ? getDayTaskStats(state.dailyLogs[dateStr].tasks).focusedStudyMinutes
       : 0;
+    totalFocusedMinutes += Math.max(habitStats.habitStudyMinutes, sched);
+  }
+
+  const overallPercent = Math.round(totalLearningPercent / safeTarget);
 
   return {
     overallPercent,
-    totalEarnedCredits,
-    totalCompletedTasks,
-    totalPlannedTasks,
-    loggedDaysCount,
-    completedDaysCount,
-    missedDaysCount: missedDates.length,
-    missedDates,
+    completedDaysCount: schedule.completedDaysCount,
+    targetDays: safeTarget,
+    currentLearningDay: schedule.currentLearningDay,
+    allDaysCompleted: schedule.allDaysCompleted,
+    missedDaysCount: schedule.missedCalendarDates.length,
+    missedCalendarDates: schedule.missedCalendarDates,
     totalFocusedMinutes,
   };
 }
@@ -572,8 +821,7 @@ export interface PhaseProgressItem {
 }
 
 export function calculatePhaseProgress(
-  state: AppState,
-  todayStr: string
+  state: AppState
 ): PhaseProgressItem[] {
   return state.phases.map((phase) => {
     const totalDays = Math.max(1, phase.endDay - phase.startDay + 1);
@@ -581,10 +829,11 @@ export function calculatePhaseProgress(
     let completedDays = 0;
 
     for (let d = phase.startDay; d <= phase.endDay; d += 1) {
-      const dateStr = addDays(state.settings.startDate, d - 1);
-      const prog = getCombinedDayProgress(state, dateStr, todayStr);
-      sumPercent += prog.completionPercent;
-      if (prog.dayMarkedCompleted) completedDays += 1;
+      const roadmapDay = state.roadmapDays.find((r) => r.dayNumber === d) ?? null;
+      const prog = getOrCreateLearningDayProgress(state, d);
+      const stats = getLearningDayStats(roadmapDay, prog);
+      sumPercent += prog.completed ? 100 : stats.learningPercent;
+      if (prog.completed) completedDays += 1;
     }
 
     return {
@@ -633,19 +882,24 @@ export interface StreakStats {
 }
 
 export function calculateStreaks(state: AppState, todayDateStr: string): StreakStats {
-  const threshold = state.settings.streakThresholdPercent;
   const qualifyingDates = new Set<string>();
 
-  const candidateDates = new Set<string>([
-    ...Object.keys(state.dailyLogs),
-    ...Object.keys(state.dayCurriculumLogs),
-    ...Object.keys(state.habitLogs),
-  ]);
+  for (const prog of Object.values(state.dayProgress)) {
+    if (prog.completed && prog.completedOnDate) {
+      qualifyingDates.add(prog.completedOnDate);
+    }
+  }
 
-  for (const dateStr of candidateDates) {
-    const prog = getCombinedDayProgress(state, dateStr, todayDateStr);
-    if (prog.dayMarkedCompleted || prog.completionPercent >= threshold) {
-      qualifyingDates.add(dateStr);
+  // Also credit dates where habits met threshold
+  const threshold = state.settings.streakThresholdPercent;
+  for (const dateStr of Object.keys(state.habitLogs)) {
+    const resolved = resolveDateToLearningDay(state, dateStr, todayDateStr);
+    const hStats = getHabitStatsForDate(state, dateStr, resolved.dayNumber);
+    if (hStats.completionPercent >= threshold && hStats.completedRequiredCount > 0) {
+      // Only count habit-only date if not a missed unrecovered past date without any activity
+      if (resolved.status !== 'missed-on-date') {
+        qualifyingDates.add(dateStr);
+      }
     }
   }
 
@@ -675,11 +929,6 @@ export function calculateStreaks(state: AppState, todayDateStr: string): StreakS
     const yesterday = addDays(todayDateStr, -1);
     if (qualifyingDates.has(yesterday)) {
       anchor = yesterday;
-    } else if (
-      todayDateStr < state.settings.startDate &&
-      qualifyingDates.has(state.settings.startDate)
-    ) {
-      anchor = state.settings.startDate;
     }
   }
 

@@ -31,13 +31,15 @@ import {
   calculatePhaseProgress,
   calculateProjectsSummary,
   calculateStreaks,
+  computeSequentialSchedule,
   getActivePhaseForDay,
   getCombinedDayProgress,
   getDailyMotivation,
-  getOrCreateDayCurriculum,
+  getLearningDayStats,
   getOrCreateHabitLog,
-  getRoadmapDayForDate,
+  getOrCreateLearningDayProgress,
   getWeeklyChartSeries,
+  resolveDateToLearningDay,
 } from '../utils/trackerEngine';
 import { Card, ProgressBar, StatCard } from './ui/Cards';
 
@@ -58,28 +60,49 @@ export const DashboardView: React.FC = () => {
     todayStr
   );
 
-  const todayProgress = getCombinedDayProgress(state, todayStr, todayStr);
-  const { dayNumber, roadmapDay } = getRoadmapDayForDate(state, todayStr);
-  const todayCurriculum = getOrCreateDayCurriculum(state, todayStr);
+  const schedule = computeSequentialSchedule(state, todayStr);
+  const currentDayNum = schedule.currentLearningDay;
+  const currentSchedule = schedule.daySchedules[currentDayNum];
+  const currentRoadmapDay =
+    state.roadmapDays.find((d) => d.dayNumber === currentDayNum) ?? null;
+  const currentDayProg = getOrCreateLearningDayProgress(state, currentDayNum);
+  const currentLearningStats = getLearningDayStats(
+    currentRoadmapDay,
+    currentDayProg
+  );
+
+  const todayResolved = resolveDateToLearningDay(state, todayStr, todayStr);
+  const todayCombined = getCombinedDayProgress(state, todayStr, todayStr);
   const todayHabits = getOrCreateHabitLog(state, todayStr);
 
   const overall = calculateJourneyProgress(state, todayStr);
-  const phaseProgress = calculatePhaseProgress(state, todayStr);
+  const phaseProgress = calculatePhaseProgress(state);
   const projectsSummary = calculateProjectsSummary(state.projects);
   const streaks = calculateStreaks(state, todayStr);
   const weeklySeries = getWeeklyChartSeries(state, todayStr, 7);
-  const activePhase = getActivePhaseForDay(state.phases, journey.currentDay || 1);
-  const motivation = getDailyMotivation(todayStr, todayProgress.completionPercent);
+  const activePhase = getActivePhaseForDay(state.phases, currentDayNum);
+  const motivation = getDailyMotivation(todayStr, todayCombined.completionPercent);
+
+  const pendingPreviousDays = currentSchedule?.missedDates ?? [];
+  const hasPendingPrevious = pendingPreviousDays.length > 0;
 
   const upcomingMilestones = state.roadmapDays
-    .filter((d) => d.milestone && d.dayNumber >= Math.max(1, journey.currentDay))
+    .filter((d) => d.milestone && d.dayNumber >= currentDayNum)
     .slice(0, 4);
 
   const journeyDayHeadline = journey.isBeforeStart
     ? `Starts in ${journey.daysUntilStart} day${journey.daysUntilStart === 1 ? '' : 's'} · Day 0 of ${journey.targetDays}`
-    : journey.isAfterEnd
-    ? `Journey Completed · Day ${journey.targetDays} of ${journey.targetDays}`
-    : `Day ${journey.currentDay} of ${journey.targetDays}`;
+    : schedule.allDaysCompleted
+    ? `Journey Completed · ${journey.targetDays} / ${journey.targetDays} Days`
+    : `Current Learning Day: Day ${currentDayNum} of ${journey.targetDays}`;
+
+  const scheduledTodayText = journey.isBeforeStart
+    ? `Day 1 starts ${formatShortDate(state.settings.startDate)}`
+    : todayResolved.dayNumber
+    ? `Today (${formatShortDate(todayStr)}): Day ${todayResolved.dayNumber}${
+        todayResolved.status === 'completed' ? ' (Completed)' : ''
+      }`
+    : `Today (${formatShortDate(todayStr)})`;
 
   const openDateInExecution = (dateStr: string) => {
     setSelectedDate(dateStr);
@@ -101,12 +124,15 @@ export const DashboardView: React.FC = () => {
                 {activePhase.name}: {activePhase.title}
               </span>
             )}
+            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-mono-num bg-white/[0.04] text-zinc-300 border border-white/[0.08]">
+              {scheduledTodayText}
+            </span>
           </div>
           <h1 className="mt-3 text-2xl sm:text-3xl font-bold tracking-tight text-white">
             AI Application Developer Command Center
           </h1>
           <p className="mt-1 text-sm text-zinc-400">
-            {formatDisplayDate(todayStr)} · Target Roles: {TARGET_ROLES.slice(0, 3).join(' · ')}
+            Today: {formatDisplayDate(todayStr)} · Target Roles: {TARGET_ROLES.slice(0, 3).join(' · ')}
           </p>
         </div>
 
@@ -132,6 +158,42 @@ export const DashboardView: React.FC = () => {
         </div>
       </div>
 
+      {/* Pending Previous Days Notification (never forces tasks into future days) */}
+      {hasPendingPrevious && (
+        <Card className="p-4 sm:px-5 border-amber-500/40 bg-amber-500/[0.06]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <div className="text-xs sm:text-sm">
+                <p className="font-semibold text-amber-200">
+                  Pending Previous Day: Day {currentDayNum} was originally scheduled for{' '}
+                  {formatShortDate(currentSchedule.plannedDate)}
+                </p>
+                <p className="text-zinc-300 mt-0.5">
+                  Day {currentDayNum + 1} stays locked until you manually complete Day {currentDayNum}. Complete Day {currentDayNum} today ({formatShortDate(todayStr)}) or revisit {formatShortDate(pendingPreviousDays[0])}.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => openDateInExecution(pendingPreviousDays[0])}
+                className="px-3 py-1.5 rounded-xl border border-amber-400/40 text-amber-200 hover:bg-amber-500/15 text-xs font-medium cursor-pointer"
+              >
+                Open {formatShortDate(pendingPreviousDays[0])}
+              </button>
+              <button
+                type="button"
+                onClick={() => openDateInExecution(todayStr)}
+                className="luxury-btn-white px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer"
+              >
+                Complete Today
+              </button>
+            </div>
+          </div>
+        </Card>
+      )}
+
       {/* Minimal Motivational Banner */}
       <Card className="p-4 sm:px-5 border-white/[0.1]">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -140,40 +202,44 @@ export const DashboardView: React.FC = () => {
             <span className="font-medium">{motivation}</span>
           </div>
           <span className="text-xs font-mono-num text-zinc-400 shrink-0">
-            {formatShortDate(state.settings.startDate)} → {formatShortDate(journey.endDate)} · {journey.daysRemaining}d left
+            Start {formatShortDate(state.settings.startDate)} → Est. End {formatShortDate(schedule.projectedEndDate)}
           </span>
         </div>
       </Card>
 
-      {/* Primary KPI Grid (All requested dashboard metrics) */}
+      {/* Primary KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           staggerClass="luxury-stagger-1"
-          label="Today's Execution"
-          value={`${todayProgress.completionPercent}%`}
-          subtext={`${todayProgress.completedTasks}/${todayProgress.totalTasks} tasks · ${todayProgress.habitStats.completedRequiredCount}/${todayProgress.habitStats.totalRequiredCount} habits`}
+          label="Current Learning Day"
+          value={`Day ${currentDayNum}/${journey.targetDays}`}
+          subtext={
+            currentDayProg.completed
+              ? `All ${journey.targetDays} days completed!`
+              : `${currentLearningStats.completedLearningTasks}/${currentLearningStats.totalLearningTasks} tasks · Planned ${formatShortDate(currentSchedule?.plannedDate ?? todayStr)}`
+          }
           icon={<CheckCircle2 className="w-5 h-5" />}
           accentClass="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
         />
         <StatCard
           staggerClass="luxury-stagger-2"
-          label={`Overall ${journey.targetDays}-Day Progress`}
-          value={`${overall.overallPercent}%`}
-          subtext={`${overall.completedDaysCount}/${journey.targetDays} days verified done`}
+          label="Completed Days"
+          value={`${overall.completedDaysCount} / ${journey.targetDays}`}
+          subtext={`Overall curriculum mastery: ${overall.overallPercent}%`}
           icon={<Target className="w-5 h-5" />}
         />
         <StatCard
           staggerClass="luxury-stagger-3"
           label="Study Hours Completed"
           value={`${Math.round((overall.totalFocusedMinutes / 60) * 10) / 10}h`}
-          subtext={`Today: ${formatDuration(todayProgress.studyMinutes)}`}
+          subtext={`Today: ${formatDuration(todayCombined.studyMinutes)}`}
           icon={<Clock className="w-5 h-5" />}
         />
         <StatCard
           staggerClass="luxury-stagger-4"
           label="Daily Streak"
           value={`${streaks.currentStreak}d`}
-          subtext={`Longest: ${streaks.longestStreak}d (≥${state.settings.streakThresholdPercent}%)`}
+          subtext={`Longest: ${streaks.longestStreak}d`}
           icon={<Flame className="w-5 h-5" />}
           accentClass="bg-amber-500/10 text-amber-400 border border-amber-500/20"
         />
@@ -191,8 +257,8 @@ export const DashboardView: React.FC = () => {
             value={overall.missedDaysCount}
             subtext={
               overall.missedDaysCount === 0
-                ? 'Zero missed days — keep going'
-                : 'Click to inspect & reschedule in Calendar'
+                ? 'On schedule — zero missed dates'
+                : 'Click to inspect missed dates in Calendar'
             }
             icon={<AlertTriangle className="w-5 h-5" />}
             accentClass={
@@ -233,21 +299,20 @@ export const DashboardView: React.FC = () => {
         </button>
       </div>
 
-      {/* Today's Learning Tasks + Daily Parallel Habits */}
+      {/* Current Learning Day's Tasks + Daily Parallel Habits */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Today's Learning Tasks */}
         <Card className="lg:col-span-7 p-5 space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div>
               <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                Today&apos;s Learning Module
+                Current Learning Day (Day {currentDayNum} · Planned {formatShortDate(currentSchedule?.plannedDate ?? todayStr)})
               </span>
               <h2 className="mt-1 text-lg font-bold text-white flex items-center gap-2">
                 <BookOpen className="w-4 h-4 text-white shrink-0" />
                 <span>
-                  {roadmapDay
-                    ? `Day ${roadmapDay.dayNumber}: ${roadmapDay.mainTopic}`
-                    : 'Outside 90-Day Range'}
+                  {currentRoadmapDay
+                    ? `Day ${currentRoadmapDay.dayNumber}: ${currentRoadmapDay.mainTopic}`
+                    : 'Roadmap Complete'}
                 </span>
               </h2>
             </div>
@@ -260,10 +325,10 @@ export const DashboardView: React.FC = () => {
             </button>
           </div>
 
-          {roadmapDay ? (
+          {currentRoadmapDay && (
             <>
               <ProgressBar
-                percent={todayProgress.curriculumStats.learningPercent}
+                percent={currentLearningStats.learningPercent}
                 colorClass="bg-white"
                 heightClass="h-2"
               />
@@ -273,13 +338,13 @@ export const DashboardView: React.FC = () => {
                   Subtopics Checklist
                 </p>
                 <div className="space-y-1.5">
-                  {roadmapDay.subtopics.map((sub, idx) => {
-                    const checked = Boolean(todayCurriculum.subtopicsCompleted[idx]);
+                  {currentRoadmapDay.subtopics.map((sub, idx) => {
+                    const checked = Boolean(currentDayProg.subtopicsCompleted[idx]);
                     return (
                       <button
                         key={`${sub}-${idx}`}
                         type="button"
-                        onClick={() => toggleSubtopic(todayStr, idx)}
+                        onClick={() => toggleSubtopic(currentDayNum, idx)}
                         className="w-full text-left flex items-start gap-2.5 p-2 rounded-xl border border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.05] transition-colors cursor-pointer"
                       >
                         <span
@@ -304,46 +369,45 @@ export const DashboardView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Practical Coding Task */}
               <div className="rounded-xl border border-white/[0.12] bg-white/[0.03] p-3.5 space-y-2">
                 <button
                   type="button"
-                  onClick={() => togglePracticalTask(todayStr)}
+                  onClick={() => togglePracticalTask(currentDayNum)}
                   className="w-full text-left flex items-start gap-2.5 cursor-pointer"
                 >
                   <span
                     className={`mt-0.5 h-4 w-4 rounded border flex items-center justify-center shrink-0 transition-all ${
-                      todayCurriculum.practicalCompleted
+                      currentDayProg.practicalCompleted
                         ? 'bg-emerald-400 border-emerald-400 text-black luxury-check-active'
                         : 'border-white/30'
                     }`}
                   >
-                    {todayCurriculum.practicalCompleted && (
+                    {currentDayProg.practicalCompleted && (
                       <Check className="w-3 h-3 stroke-[2.5]" />
                     )}
                   </span>
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                      Practical Coding Task · {formatDuration(roadmapDay.estimatedMinutes)}
+                      Practical Coding Task · {formatDuration(currentRoadmapDay.estimatedMinutes)}
                     </p>
                     <p
                       className={`mt-1 text-xs sm:text-sm font-medium ${
-                        todayCurriculum.practicalCompleted
+                        currentDayProg.practicalCompleted
                           ? 'line-through text-zinc-500'
                           : 'text-white'
                       }`}
                     >
-                      {roadmapDay.practicalTask}
+                      {currentRoadmapDay.practicalTask}
                     </p>
                   </div>
                 </button>
                 <p className="text-xs text-zinc-400 pl-6">
                   <strong className="text-zinc-300">Expected output:</strong>{' '}
-                  {roadmapDay.expectedOutput}
+                  {currentRoadmapDay.expectedOutput}
                 </p>
-                {roadmapDay.resourceLinks.length > 0 && (
+                {currentRoadmapDay.resourceLinks.length > 0 && (
                   <div className="flex flex-wrap gap-2 pl-6 pt-1">
-                    {roadmapDay.resourceLinks.map((res) => (
+                    {currentRoadmapDay.resourceLinks.map((res) => (
                       <a
                         key={res.url}
                         href={res.url}
@@ -359,10 +423,6 @@ export const DashboardView: React.FC = () => {
                 )}
               </div>
             </>
-          ) : (
-            <p className="text-sm text-zinc-400">
-              Navigate to Today&apos;s Execution or 90-Day Calendar to preview Day 1 ({formatShortDate(state.settings.startDate)}).
-            </p>
           )}
         </Card>
 
@@ -371,19 +431,19 @@ export const DashboardView: React.FC = () => {
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-semibold text-white">
-                Daily Parallel Habits
+                Today&apos;s Parallel Habits ({formatShortDate(todayStr)})
               </h2>
               <p className="text-xs text-zinc-400 mt-0.5">
-                {todayProgress.habitStats.completedRequiredCount}/{todayProgress.habitStats.totalRequiredCount} daily targets complete
+                {todayCombined.habitStats.completedRequiredCount}/{todayCombined.habitStats.totalRequiredCount} daily targets complete
               </p>
             </div>
             <span className="text-xs font-mono-num px-2.5 py-0.5 rounded-full bg-white text-black font-semibold">
-              {todayProgress.habitStats.completionPercent}%
+              {todayCombined.habitStats.completionPercent}%
             </span>
           </div>
 
           <ProgressBar
-            percent={todayProgress.habitStats.completionPercent}
+            percent={todayCombined.habitStats.completionPercent}
             colorClass="bg-emerald-400"
             heightClass="h-2"
           />
@@ -392,8 +452,7 @@ export const DashboardView: React.FC = () => {
             {HABIT_DEFINITIONS.map((def) => {
               const entry = todayHabits.habits[def.key];
               const isLockedByDay =
-                def.startsAtDay !== undefined &&
-                (dayNumber ?? 0) < def.startsAtDay;
+                def.startsAtDay !== undefined && currentDayNum < def.startsAtDay;
 
               return (
                 <div
@@ -439,7 +498,7 @@ export const DashboardView: React.FC = () => {
                       </span>
                     ) : def.weeklyTarget ? (
                       <span className="text-[10px] font-mono-num px-2 py-0.5 rounded-md bg-white/[0.06] text-zinc-300 shrink-0">
-                        {todayProgress.habitStats.javaWeekCount}/{def.weeklyTarget} wk
+                        {todayCombined.habitStats.javaWeekCount}/{def.weeklyTarget} wk
                       </span>
                     ) : null}
                   </button>
@@ -460,7 +519,7 @@ export const DashboardView: React.FC = () => {
                 <span>7-Phase AI Roadmap Progress</span>
               </h2>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Days 1–90 broken down by phase completion
+                Sequential day completion across all 7 phases
               </p>
             </div>
             <button
@@ -475,9 +534,7 @@ export const DashboardView: React.FC = () => {
           <div className="space-y-3">
             {phaseProgress.map(({ phase, completedDays, totalDays, percent }) => {
               const isCurrent =
-                !journey.isBeforeStart &&
-                journey.currentDay >= phase.startDay &&
-                journey.currentDay <= phase.endDay;
+                currentDayNum >= phase.startDay && currentDayNum <= phase.endDay;
               return (
                 <div key={phase.id} className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2 text-xs">
@@ -512,47 +569,39 @@ export const DashboardView: React.FC = () => {
         </Card>
 
         <div className="lg:col-span-5 space-y-5">
-          {/* Upcoming Milestones */}
           <Card className="p-5 space-y-3.5">
             <h2 className="text-base font-semibold text-white flex items-center gap-2">
               <Flag className="w-4 h-4 text-amber-400" />
               <span>Upcoming Milestones</span>
             </h2>
             {upcomingMilestones.length === 0 ? (
-              <p className="text-xs text-zinc-400">
-                All 90-day milestones reached!
-              </p>
+              <p className="text-xs text-zinc-400">All 90-day milestones reached!</p>
             ) : (
               <div className="space-y-2.5">
-                {upcomingMilestones.map((m) => (
-                  <button
-                    key={m.dayNumber}
-                    type="button"
-                    onClick={() =>
-                      openDateInExecution(
-                        journey.journeyDates[m.dayNumber - 1] ?? todayStr
-                      )
-                    }
-                    className="w-full text-left p-3 rounded-xl border border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.05] transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center justify-between gap-2 text-[11px] font-mono-num text-zinc-400">
-                      <span className="text-white font-semibold">Day {m.dayNumber}</span>
-                      <span>
-                        {journey.journeyDates[m.dayNumber - 1]
-                          ? formatShortDate(journey.journeyDates[m.dayNumber - 1])
-                          : ''}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs font-medium text-zinc-100">
-                      {m.milestone}
-                    </p>
-                  </button>
-                ))}
+                {upcomingMilestones.map((m) => {
+                  const schedDate =
+                    schedule.daySchedules[m.dayNumber]?.activeDate ?? todayStr;
+                  return (
+                    <button
+                      key={m.dayNumber}
+                      type="button"
+                      onClick={() => openDateInExecution(schedDate)}
+                      className="w-full text-left p-3 rounded-xl border border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.05] transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono-num text-zinc-400">
+                        <span className="text-white font-semibold">Day {m.dayNumber}</span>
+                        <span>Est. {formatShortDate(schedDate)}</span>
+                      </div>
+                      <p className="mt-1 text-xs font-medium text-zinc-100">
+                        {m.milestone}
+                      </p>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </Card>
 
-          {/* 7-Day Execution Trend */}
           <Card className="p-5">
             <div className="flex items-center justify-between gap-2 mb-4">
               <h2 className="text-sm font-semibold text-white flex items-center gap-2">

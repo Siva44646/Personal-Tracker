@@ -17,6 +17,7 @@ import React, { useState } from 'react';
 import { useTracker } from '../context/TrackerContext';
 import type { NavTab } from '../types/tracker';
 import { getJourneyDayInfo } from '../utils/date';
+import { computeSequentialSchedule } from '../utils/trackerEngine';
 
 interface NavItem {
   id: NavTab;
@@ -105,12 +106,13 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     state.settings.targetDays,
     todayStr
   );
+  const sequential = computeSequentialSchedule(state, todayStr);
 
   const dayBadgeText = journey.isBeforeStart
     ? `Starts in ${journey.daysUntilStart}d`
-    : journey.isAfterEnd
+    : sequential.allDaysCompleted
     ? `Day ${journey.targetDays}/${journey.targetDays} · Done`
-    : `Day ${journey.currentDay} of ${journey.targetDays}`;
+    : `Learning Day ${sequential.currentLearningDay} of ${journey.targetDays}`;
 
   const handleSelectTab = (tab: NavTab) => {
     setActiveTab(tab);
@@ -174,10 +176,10 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               AI App Dev Roadmap
             </p>
             <p className="mt-1 text-xs font-medium text-white font-mono-num">
-              {state.settings.startDate} → {journey.endDate}
+              {state.settings.startDate} → {sequential.projectedEndDate}
             </p>
             <p className="mt-0.5 text-[11px] text-zinc-400">
-              {state.settings.targetDays}-day execution system
+              {sequential.completedDaysCount}/{state.settings.targetDays} days completed
             </p>
           </div>
         </div>

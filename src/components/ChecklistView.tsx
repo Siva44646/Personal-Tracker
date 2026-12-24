@@ -2,7 +2,6 @@ import {
   AlertCircle,
   BookOpen,
   Calendar,
-  CalendarPlus,
   Check,
   CheckCircle2,
   ChevronLeft,
@@ -11,6 +10,7 @@ import {
   Edit3,
   ExternalLink,
   FileText,
+  Lock,
   NotebookPen,
   Plus,
   Save,
@@ -27,15 +27,15 @@ import {
   formatDuration,
   formatShortDate,
   formatTime12h,
-  getJourneyDayInfo,
 } from '../utils/date';
 import {
-  canMarkDayCompleted,
+  canCompleteLearningDay,
+  computeSequentialSchedule,
   getCombinedDayProgress,
   getOrCreateDailyLog,
-  getOrCreateDayCurriculum,
   getOrCreateHabitLog,
-  getRoadmapDayForDate,
+  getOrCreateLearningDayProgress,
+  resolveDateToLearningDay,
 } from '../utils/trackerEngine';
 import { Card, ProgressBar } from './ui/Cards';
 
@@ -82,8 +82,6 @@ export const ChecklistView: React.FC = () => {
     togglePracticalTask,
     updateCurriculumNotes,
     updateCurriculumActualMinutes,
-    toggleRescheduledItem,
-    rescheduleDayToDate,
     setDayMarkedCompleted,
     updateRoadmapDay,
     toggleHabit,
@@ -111,10 +109,6 @@ export const ChecklistView: React.FC = () => {
     alsoSaveToTemplate: false,
   });
 
-  const [showRescheduleBox, setShowRescheduleBox] = useState(false);
-  const [rescheduleTarget, setRescheduleTarget] = useState(() =>
-    addDays(selectedDate, 1)
-  );
   const [editingModule, setEditingModule] = useState(false);
   const [moduleDraft, setModuleDraft] = useState<{
     mainTopic: string;
@@ -130,18 +124,22 @@ export const ChecklistView: React.FC = () => {
     ensureLogForDate(selectedDate);
   }, [selectedDate, ensureLogForDate]);
 
+  const schedule = computeSequentialSchedule(state, todayStr);
+  const resolved = resolveDateToLearningDay(state, selectedDate, todayStr);
+  const dayNumber = resolved.dayNumber;
+  const roadmapDay = resolved.roadmapDay;
+  const dayProg = dayNumber
+    ? getOrCreateLearningDayProgress(state, dayNumber)
+    : null;
+
   const log = getOrCreateDailyLog(state, selectedDate);
   const combined = getCombinedDayProgress(state, selectedDate, todayStr);
-  const { dayNumber, roadmapDay } = getRoadmapDayForDate(state, selectedDate);
-  const curriculum = getOrCreateDayCurriculum(state, selectedDate);
   const habitLog = getOrCreateHabitLog(state, selectedDate);
-  const completionGate = canMarkDayCompleted(state, selectedDate);
 
-  const journey = getJourneyDayInfo(
-    state.settings.startDate,
-    state.settings.targetDays,
-    selectedDate
-  );
+  const completionGate =
+    dayNumber && !resolved.isLocked
+      ? canCompleteLearningDay(state, dayNumber, selectedDate)
+      : { canComplete: false, reasons: ['Complete previous learning day first'] };
 
   const startEditTask = (task: DailyTaskItem) => {
     setEditingTaskId(task.id);
@@ -190,29 +188,25 @@ export const ChecklistView: React.FC = () => {
   };
 
   const handleMarkDayCompleteClick = () => {
-    if (curriculum.dayMarkedCompleted) {
-      setDayMarkedCompleted(selectedDate, false);
-      setStatusFeedback('Day completion unmarked.');
+    if (!dayNumber || !dayProg) return;
+    if (dayProg.completed) {
+      setDayMarkedCompleted(dayNumber, false, selectedDate);
+      setStatusFeedback(`Day ${dayNumber} marked incomplete.`);
       return;
     }
-    const ok = setDayMarkedCompleted(selectedDate, true);
+    const ok = setDayMarkedCompleted(dayNumber, true, selectedDate);
     if (!ok) {
       setStatusFeedback(
-        `Cannot mark Day ${dayNumber ?? ''} complete yet: ${completionGate.reasons.join(' & ')}.`
+        `Cannot complete Day ${dayNumber} yet: ${completionGate.reasons.join(' & ')}.`
       );
     } else {
-      setStatusFeedback('Day verified and marked completed!');
+      setStatusFeedback(
+        `Day ${dayNumber} completed on ${formatShortDate(selectedDate)}! Day ${Math.min(
+          state.settings.targetDays,
+          dayNumber + 1
+        )} is now unlocked.`
+      );
     }
-  };
-
-  const handleReschedule = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!rescheduleTarget || rescheduleTarget === selectedDate) return;
-    rescheduleDayToDate(selectedDate, rescheduleTarget);
-    setShowRescheduleBox(false);
-    setStatusFeedback(
-      `Unfinished learning tasks scheduled onto ${formatShortDate(rescheduleTarget)}.`
-    );
   };
 
   const savedReviewDates = Object.values(state.dailyLogs)
@@ -236,6 +230,51 @@ export const ChecklistView: React.FC = () => {
     setNewPriorityInput('');
   };
 
+  const slotBadge = (() => {
+    switch (resolved.status) {
+      case 'completed':
+        return {
+          text: `Completed on ${formatShortDate(resolved.completedOnDate ?? selectedDate)}`,
+          cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
+        };
+      case 'missed-on-date':
+        return {
+          text: `Missed on ${formatShortDate(selectedDate)} · Completed ${formatShortDate(
+            resolved.completedOnDate ?? selectedDate
+          )}`,
+          cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+        };
+      case 'missed-pending':
+        return {
+          text: `Missed / Pending from ${formatShortDate(selectedDate)}`,
+          cls: 'bg-rose-500/20 text-rose-300 border-rose-500/30',
+        };
+      case 'active-today':
+        return {
+          text:
+            resolved.plannedDate && resolved.plannedDate < selectedDate
+              ? `Pending from ${formatShortDate(resolved.plannedDate)} · Active Today`
+              : 'Active Today',
+          cls: 'bg-white text-black border-white font-semibold',
+        };
+      case 'unlocked-upcoming':
+        return {
+          text: `Unlocked · Scheduled ${formatShortDate(selectedDate)}`,
+          cls: 'bg-white/[0.12] text-white border-white/25',
+        };
+      case 'locked-future':
+        return {
+          text: `Locked · Complete Day ${schedule.currentLearningDay} first`,
+          cls: 'bg-white/[0.06] text-zinc-400 border-white/[0.12]',
+        };
+      default:
+        return {
+          text: 'Outside Roadmap',
+          cls: 'bg-white/[0.06] text-zinc-400 border-white/[0.12]',
+        };
+    }
+  })();
+
   return (
     <div className="space-y-6">
       {/* Header & Date Navigator */}
@@ -243,27 +282,15 @@ export const ChecklistView: React.FC = () => {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-white/[0.06] text-white border border-white/[0.12]">
-              {journey.isBeforeStart
-                ? `Pre-Start (${journey.daysUntilStart}d before Day 1)`
-                : journey.isAfterEnd
-                ? `Post-Journey (Day ${journey.rawDay})`
-                : `Day ${journey.currentDay} of ${journey.targetDays}`}
+              {dayNumber
+                ? `Day ${dayNumber} of ${state.settings.targetDays}`
+                : resolved.status === 'before-start'
+                ? `Before Day 1 (${formatShortDate(state.settings.startDate)})`
+                : 'After Roadmap'}
             </span>
-            {selectedDate === todayStr && (
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white text-black">
-                Today
-              </span>
-            )}
-            {combined.isMissed && (
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/30">
-                Missed Day
-              </span>
-            )}
-            {curriculum.dayMarkedCompleted && (
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                ✓ Day Completed
-              </span>
-            )}
+            <span className={`px-2.5 py-0.5 rounded-full text-[11px] border ${slotBadge.cls}`}>
+              {slotBadge.text}
+            </span>
           </div>
           <h1 className="mt-2.5 text-2xl font-bold tracking-tight text-white">
             Daily Execution Workspace
@@ -275,7 +302,10 @@ export const ChecklistView: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setSelectedDate(addDays(selectedDate, -1))}
+            onClick={() => {
+              setSelectedDate(addDays(selectedDate, -1));
+              setStatusFeedback(null);
+            }}
             aria-label="Previous day"
             className="p-2 rounded-xl border border-white/[0.12] bg-white/[0.04] text-white hover:bg-white/[0.1] cursor-pointer"
           >
@@ -286,14 +316,22 @@ export const ChecklistView: React.FC = () => {
             <input
               type="date"
               value={selectedDate}
-              onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
+              onChange={(e) => {
+                if (e.target.value) {
+                  setSelectedDate(e.target.value);
+                  setStatusFeedback(null);
+                }
+              }}
               aria-label="Select date"
               className="pl-9 pr-3 py-2 rounded-xl border border-white/[0.12] bg-[#0b0b0f] text-white text-sm font-mono-num"
             />
           </div>
           <button
             type="button"
-            onClick={() => setSelectedDate(addDays(selectedDate, 1))}
+            onClick={() => {
+              setSelectedDate(addDays(selectedDate, 1));
+              setStatusFeedback(null);
+            }}
             aria-label="Next day"
             className="p-2 rounded-xl border border-white/[0.12] bg-white/[0.04] text-white hover:bg-white/[0.1] cursor-pointer"
           >
@@ -302,7 +340,10 @@ export const ChecklistView: React.FC = () => {
           {selectedDate !== todayStr && (
             <button
               type="button"
-              onClick={() => setSelectedDate(todayStr)}
+              onClick={() => {
+                setSelectedDate(todayStr);
+                setStatusFeedback(null);
+              }}
               className="luxury-btn-white px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer"
             >
               Today
@@ -311,7 +352,10 @@ export const ChecklistView: React.FC = () => {
           {selectedDate !== state.settings.startDate && (
             <button
               type="button"
-              onClick={() => setSelectedDate(state.settings.startDate)}
+              onClick={() => {
+                setSelectedDate(state.settings.startDate);
+                setStatusFeedback(null);
+              }}
               className="px-3 py-2 rounded-xl text-xs font-medium border border-white/[0.12] bg-white/[0.04] text-zinc-200 hover:bg-white/[0.1] cursor-pointer"
             >
               Day 1 ({formatShortDate(state.settings.startDate)})
@@ -320,7 +364,7 @@ export const ChecklistView: React.FC = () => {
         </div>
       </div>
 
-      {/* Summary & Day Completion Gate */}
+      {/* Summary & Sequential Completion Gate */}
       <Card className="p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-4 text-sm">
@@ -345,47 +389,41 @@ export const ChecklistView: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {roadmapDay && !combined.curriculumStats.allLearningDone && (
-              <button
-                type="button"
-                onClick={() => {
-                  setRescheduleTarget(
-                    selectedDate < todayStr ? todayStr : addDays(selectedDate, 1)
-                  );
-                  setShowRescheduleBox((v) => !v);
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-white/[0.14] bg-white/[0.04] text-zinc-200 hover:text-white text-xs font-medium cursor-pointer"
-              >
-                <CalendarPlus className="w-3.5 h-3.5" />
-                <span>Reschedule Unfinished</span>
-              </button>
-            )}
+          {dayNumber && dayProg && (
             <button
               type="button"
               onClick={handleMarkDayCompleteClick}
-              disabled={!curriculum.dayMarkedCompleted && !completionGate.canComplete}
+              disabled={
+                resolved.isLocked ||
+                (!dayProg.completed && !completionGate.canComplete)
+              }
               title={
-                completionGate.canComplete
-                  ? 'Mark day completed'
+                resolved.isLocked
+                  ? `Complete Day ${schedule.currentLearningDay} first`
+                  : completionGate.canComplete
+                  ? `Mark Day ${dayNumber} completed`
                   : completionGate.reasons.join(' | ')
               }
               className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
-                curriculum.dayMarkedCompleted
+                dayProg.completed
                   ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 cursor-pointer'
-                  : completionGate.canComplete
+                  : !resolved.isLocked && completionGate.canComplete
                   ? 'luxury-btn-white cursor-pointer'
                   : 'bg-white/[0.06] text-zinc-500 border border-white/[0.08] cursor-not-allowed'
               }`}
             >
-              <CheckCircle2 className="w-4 h-4" />
+              {resolved.isLocked ? (
+                <Lock className="w-3.5 h-3.5" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4" />
+              )}
               <span>
-                {curriculum.dayMarkedCompleted
-                  ? 'Day Completed (Undo)'
-                  : 'Mark Day Completed'}
+                {dayProg.completed
+                  ? `Day ${dayNumber} Completed (Undo)`
+                  : `Mark Day ${dayNumber} Completed`}
               </span>
             </button>
-          </div>
+          )}
         </div>
 
         <ProgressBar
@@ -394,11 +432,21 @@ export const ChecklistView: React.FC = () => {
           heightClass="h-2.5"
         />
 
-        {!curriculum.dayMarkedCompleted && !completionGate.canComplete && (
+        {resolved.isLocked && dayNumber && (
+          <p className="text-xs text-amber-300 flex items-center gap-1.5">
+            <Lock className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              Day {dayNumber} is locked until you manually complete Day{' '}
+              {schedule.currentLearningDay}. Showing Day {dayNumber}&apos;s original roadmap preview below.
+            </span>
+          </p>
+        )}
+
+        {!resolved.isLocked && dayProg && !dayProg.completed && !completionGate.canComplete && (
           <p className="text-[11px] text-zinc-400 flex items-center gap-1.5">
             <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <span>
-              Day completion unlocks when required tasks finish:{' '}
+              Unlock Day {Math.min(state.settings.targetDays, (dayNumber ?? 1) + 1)} by completing:{' '}
               {completionGate.reasons.join(' · ')}
             </span>
           </p>
@@ -408,47 +456,6 @@ export const ChecklistView: React.FC = () => {
           <p className="text-xs text-emerald-300">{statusFeedback}</p>
         )}
       </Card>
-
-      {/* Reschedule Box */}
-      {showRescheduleBox && (
-        <Card className="p-4 border-white/25 luxury-enter">
-          <form
-            onSubmit={handleReschedule}
-            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-          >
-            <div>
-              <p className="text-sm font-semibold text-white">
-                Reschedule unfinished learning tasks to another date
-              </p>
-              <p className="text-xs text-zinc-400">
-                Adds a catch-up item to your chosen date without marking today as completed.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="date"
-                required
-                value={rescheduleTarget}
-                onChange={(e) => setRescheduleTarget(e.target.value)}
-                className="px-3 py-1.5 rounded-xl border border-white/[0.14] bg-black text-white text-xs font-mono-num"
-              />
-              <button
-                type="submit"
-                className="luxury-btn-white px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer"
-              >
-                Move
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowRescheduleBox(false)}
-                className="px-3 py-1.5 rounded-xl border border-white/[0.12] text-zinc-400 text-xs cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        </Card>
-      )}
 
       {/* Sub-navigation */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -506,7 +513,7 @@ export const ChecklistView: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Left: Structured Daily Curriculum Task */}
           <div className="lg:col-span-7 space-y-5">
-            {roadmapDay ? (
+            {roadmapDay && dayProg && dayNumber ? (
               <Card className="p-5 space-y-5">
                 <div className="flex items-start justify-between gap-3">
                   <div>
@@ -517,6 +524,16 @@ export const ChecklistView: React.FC = () => {
                       <span className="text-xs text-zinc-400">
                         Est. {formatDuration(roadmapDay.estimatedMinutes)}
                       </span>
+                      {resolved.plannedDate && (
+                        <span className="text-[11px] font-mono-num text-zinc-400">
+                          Planned: {formatShortDate(resolved.plannedDate)}
+                        </span>
+                      )}
+                      {dayProg.completedOnDate && (
+                        <span className="text-[11px] font-mono-num text-emerald-300">
+                          Actual Completed: {formatShortDate(dayProg.completedOnDate)}
+                        </span>
+                      )}
                       {roadmapDay.milestone && (
                         <span className="text-[11px] px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/25">
                           Milestone: {roadmapDay.milestone}
@@ -636,7 +653,6 @@ export const ChecklistView: React.FC = () => {
                   </div>
                 )}
 
-                {/* Learning Objectives */}
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                     Learning Objectives
@@ -658,13 +674,18 @@ export const ChecklistView: React.FC = () => {
                   </p>
                   <div className="divide-y divide-white/[0.06] border border-white/[0.08] rounded-xl overflow-hidden">
                     {roadmapDay.subtopics.map((sub, idx) => {
-                      const checked = Boolean(curriculum.subtopicsCompleted[idx]);
+                      const checked = Boolean(dayProg.subtopicsCompleted[idx]);
                       return (
                         <button
                           key={`${sub}-${idx}`}
                           type="button"
-                          onClick={() => toggleSubtopic(selectedDate, idx)}
-                          className="w-full text-left px-3.5 py-2.5 flex items-start gap-3 hover:bg-white/[0.03] transition-colors cursor-pointer"
+                          disabled={resolved.isLocked}
+                          onClick={() => toggleSubtopic(dayNumber, idx)}
+                          className={`w-full text-left px-3.5 py-2.5 flex items-start gap-3 transition-colors ${
+                            resolved.isLocked
+                              ? 'opacity-60 cursor-not-allowed'
+                              : 'hover:bg-white/[0.03] cursor-pointer'
+                          }`}
                         >
                           <span
                             className={`mt-0.5 h-4 w-4 rounded border flex items-center justify-center shrink-0 transition-all ${
@@ -692,17 +713,20 @@ export const ChecklistView: React.FC = () => {
                 <div className="rounded-xl border border-white/[0.14] bg-white/[0.03] p-4 space-y-2.5">
                   <button
                     type="button"
-                    onClick={() => togglePracticalTask(selectedDate)}
-                    className="w-full text-left flex items-start gap-3 cursor-pointer"
+                    disabled={resolved.isLocked}
+                    onClick={() => togglePracticalTask(dayNumber)}
+                    className={`w-full text-left flex items-start gap-3 ${
+                      resolved.isLocked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                    }`}
                   >
                     <span
                       className={`mt-0.5 h-5 w-5 rounded-md border flex items-center justify-center shrink-0 transition-all ${
-                        curriculum.practicalCompleted
+                        dayProg.practicalCompleted
                           ? 'bg-emerald-400 border-emerald-400 text-black luxury-check-active'
                           : 'border-white/30'
                       }`}
                     >
-                      {curriculum.practicalCompleted && (
+                      {dayProg.practicalCompleted && (
                         <Check className="w-3.5 h-3.5 stroke-[2.5]" />
                       )}
                     </span>
@@ -712,7 +736,7 @@ export const ChecklistView: React.FC = () => {
                       </p>
                       <p
                         className={`mt-1 text-sm font-medium ${
-                          curriculum.practicalCompleted
+                          dayProg.practicalCompleted
                             ? 'line-through text-zinc-500'
                             : 'text-white'
                         }`}
@@ -754,9 +778,9 @@ export const ChecklistView: React.FC = () => {
                     <textarea
                       rows={3}
                       placeholder="Key concepts, commands, errors solved, or questions to revisit..."
-                      value={curriculum.notes}
+                      value={dayProg.notes}
                       onChange={(e) =>
-                        updateCurriculumNotes(selectedDate, e.target.value)
+                        updateCurriculumNotes(dayNumber, e.target.value)
                       }
                       className="w-full px-3 py-2 rounded-xl border border-white/[0.12] bg-black text-white text-xs focus:outline-none focus:border-white/40"
                     />
@@ -769,17 +793,17 @@ export const ChecklistView: React.FC = () => {
                       type="number"
                       min={0}
                       placeholder={String(roadmapDay.estimatedMinutes)}
-                      value={curriculum.actualMinutes ?? ''}
+                      value={dayProg.actualMinutes ?? ''}
                       onChange={(e) =>
                         updateCurriculumActualMinutes(
-                          selectedDate,
+                          dayNumber,
                           e.target.value === '' ? undefined : Number(e.target.value)
                         )
                       }
                       className="w-full px-3 py-2 rounded-xl border border-white/[0.12] bg-black text-white text-xs font-mono-num"
                     />
                     <p className="mt-1 text-[11px] text-zinc-500">
-                      Auto-saved per date
+                      Saved on Day {dayNumber}
                     </p>
                   </div>
                 </div>
@@ -787,52 +811,11 @@ export const ChecklistView: React.FC = () => {
             ) : (
               <Card className="p-5">
                 <h2 className="text-base font-semibold text-white">
-                  Outside 90-Day Curriculum Window
+                  Outside Roadmap Schedule
                 </h2>
                 <p className="mt-1 text-xs text-zinc-400">
-                  Day 1 begins {formatShortDate(state.settings.startDate)}. You can still log habits, daily timetable tasks, or jump to Day 1.
+                  Day 1 begins {formatShortDate(state.settings.startDate)}. Use the date controls or Calendar to open a roadmap day.
                 </p>
-              </Card>
-            )}
-
-            {/* Rescheduled Catch-up Items on this date */}
-            {curriculum.rescheduledItems.length > 0 && (
-              <Card className="p-5 space-y-3 border-amber-500/30">
-                <h3 className="text-sm font-semibold text-amber-300">
-                  Rescheduled Catch-Up Tasks ({curriculum.rescheduledItems.length})
-                </h3>
-                <div className="space-y-2">
-                  {curriculum.rescheduledItems.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => toggleRescheduledItem(selectedDate, item.id)}
-                      className="w-full text-left p-3 rounded-xl border border-white/[0.08] bg-white/[0.02] flex items-start gap-3 cursor-pointer"
-                    >
-                      <span
-                        className={`mt-0.5 h-4 w-4 rounded border flex items-center justify-center shrink-0 ${
-                          item.completed
-                            ? 'bg-white border-white text-black'
-                            : 'border-white/30'
-                        }`}
-                      >
-                        {item.completed && <Check className="w-3 h-3 stroke-[2.5]" />}
-                      </span>
-                      <div>
-                        <p
-                          className={`text-xs font-semibold ${
-                            item.completed ? 'line-through text-zinc-500' : 'text-white'
-                          }`}
-                        >
-                          {item.title}
-                        </p>
-                        <p className="text-[11px] text-zinc-400 mt-0.5">
-                          {item.practicalTask}
-                        </p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
               </Card>
             )}
           </div>
@@ -842,10 +825,10 @@ export const ChecklistView: React.FC = () => {
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-base font-semibold text-white">
-                  Daily Parallel Habits
+                  Parallel Habits ({formatShortDate(selectedDate)})
                 </h2>
                 <p className="text-xs text-zinc-400">
-                  Independently tracked every day
+                  Independently tracked on {formatShortDate(selectedDate)}
                 </p>
               </div>
               <span className="text-xs font-mono-num px-2.5 py-0.5 rounded-full bg-white text-black font-semibold">

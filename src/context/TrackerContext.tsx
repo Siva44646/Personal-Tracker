@@ -19,7 +19,6 @@ import type {
   JourneyPhase,
   LearningTopic,
   NavTab,
-  RescheduledTaskItem,
   RoadmapDay,
   RoadmapProject,
   ScheduleTemplateItem,
@@ -31,14 +30,14 @@ import type {
 } from '../types/tracker';
 import { getTodayDateStr } from '../utils/date';
 import {
-  canMarkDayCompleted,
+  canCompleteLearningDay,
+  computeSequentialSchedule,
   createId,
   getOrCreateDailyLog,
-  getOrCreateDayCurriculum,
   getOrCreateEnglishLog,
   getOrCreateFitnessLog,
   getOrCreateHabitLog,
-  getRoadmapDayForDate,
+  getOrCreateLearningDayProgress,
   sortTasksByTime,
   syncTemplateToDailyLog,
 } from '../utils/trackerEngine';
@@ -54,14 +53,19 @@ interface TrackerContextValue {
   // Settings
   updateSettings: (patch: Partial<TrackerSettings>) => void;
 
-  // 90-Day Curriculum & Rescheduling
-  toggleSubtopic: (date: string, index: number) => void;
-  togglePracticalTask: (date: string) => void;
-  updateCurriculumNotes: (date: string, notes: string) => void;
-  updateCurriculumActualMinutes: (date: string, minutes: number | undefined) => void;
-  toggleRescheduledItem: (date: string, itemId: string) => void;
-  rescheduleDayToDate: (fromDate: string, toDate: string) => void;
-  setDayMarkedCompleted: (date: string, completed: boolean) => boolean;
+  // Sequential Learning Day Progression (no auto-carry-forward)
+  toggleSubtopic: (dayNumber: number, index: number) => void;
+  togglePracticalTask: (dayNumber: number) => void;
+  updateCurriculumNotes: (dayNumber: number, notes: string) => void;
+  updateCurriculumActualMinutes: (
+    dayNumber: number,
+    minutes: number | undefined
+  ) => void;
+  setDayMarkedCompleted: (
+    dayNumber: number,
+    completed: boolean,
+    completionDate: string
+  ) => boolean;
   updateRoadmapDay: (dayNumber: number, patch: Partial<RoadmapDay>) => void;
 
   // 7 Daily Parallel Habits
@@ -195,54 +199,69 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
     }));
   }, []);
 
-  const toggleSubtopic = useCallback((date: string, index: number) => {
-    setState((prev) => {
-      const current = getOrCreateDayCurriculum(prev, date);
-      const nextSubs = current.subtopicsCompleted.map((v, i) =>
-        i === index ? !v : v
-      );
-      return {
-        ...prev,
-        dayCurriculumLogs: {
-          ...prev.dayCurriculumLogs,
-          [date]: {
-            ...current,
-            subtopicsCompleted: nextSubs,
-            dayMarkedCompleted: nextSubs.every(Boolean)
-              ? current.dayMarkedCompleted
-              : false,
+  const toggleSubtopic = useCallback(
+    (dayNumber: number, index: number) => {
+      setState((prev) => {
+        const schedule = computeSequentialSchedule(prev, todayStr);
+        if (dayNumber > schedule.currentLearningDay) {
+          return prev;
+        }
+        const current = getOrCreateLearningDayProgress(prev, dayNumber);
+        const nextSubs = current.subtopicsCompleted.map((v, i) =>
+          i === index ? !v : v
+        );
+        const allSubsDone = nextSubs.every(Boolean);
+        return {
+          ...prev,
+          dayProgress: {
+            ...prev.dayProgress,
+            [dayNumber]: {
+              ...current,
+              subtopicsCompleted: nextSubs,
+              completed: allSubsDone ? current.completed : false,
+              completedOnDate: allSubsDone ? current.completedOnDate : undefined,
+            },
           },
-        },
-      };
-    });
-  }, []);
+        };
+      });
+    },
+    [todayStr]
+  );
 
-  const togglePracticalTask = useCallback((date: string) => {
-    setState((prev) => {
-      const current = getOrCreateDayCurriculum(prev, date);
-      const nextPractical = !current.practicalCompleted;
-      return {
-        ...prev,
-        dayCurriculumLogs: {
-          ...prev.dayCurriculumLogs,
-          [date]: {
-            ...current,
-            practicalCompleted: nextPractical,
-            dayMarkedCompleted: nextPractical ? current.dayMarkedCompleted : false,
+  const togglePracticalTask = useCallback(
+    (dayNumber: number) => {
+      setState((prev) => {
+        const schedule = computeSequentialSchedule(prev, todayStr);
+        if (dayNumber > schedule.currentLearningDay) {
+          return prev;
+        }
+        const current = getOrCreateLearningDayProgress(prev, dayNumber);
+        const nextPractical = !current.practicalCompleted;
+        return {
+          ...prev,
+          dayProgress: {
+            ...prev.dayProgress,
+            [dayNumber]: {
+              ...current,
+              practicalCompleted: nextPractical,
+              completed: nextPractical ? current.completed : false,
+              completedOnDate: nextPractical ? current.completedOnDate : undefined,
+            },
           },
-        },
-      };
-    });
-  }, []);
+        };
+      });
+    },
+    [todayStr]
+  );
 
-  const updateCurriculumNotes = useCallback((date: string, notes: string) => {
+  const updateCurriculumNotes = useCallback((dayNumber: number, notes: string) => {
     setState((prev) => {
-      const current = getOrCreateDayCurriculum(prev, date);
+      const current = getOrCreateLearningDayProgress(prev, dayNumber);
       return {
         ...prev,
-        dayCurriculumLogs: {
-          ...prev.dayCurriculumLogs,
-          [date]: {
+        dayProgress: {
+          ...prev.dayProgress,
+          [dayNumber]: {
             ...current,
             notes,
           },
@@ -252,14 +271,14 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const updateCurriculumActualMinutes = useCallback(
-    (date: string, minutes: number | undefined) => {
+    (dayNumber: number, minutes: number | undefined) => {
       setState((prev) => {
-        const current = getOrCreateDayCurriculum(prev, date);
+        const current = getOrCreateLearningDayProgress(prev, dayNumber);
         return {
           ...prev,
-          dayCurriculumLogs: {
-            ...prev.dayCurriculumLogs,
-            [date]: {
+          dayProgress: {
+            ...prev.dayProgress,
+            [dayNumber]: {
               ...current,
               actualMinutes: minutes,
             },
@@ -270,111 +289,42 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
     []
   );
 
-  const toggleRescheduledItem = useCallback((date: string, itemId: string) => {
-    setState((prev) => {
-      const current = getOrCreateDayCurriculum(prev, date);
-      const nextItems = current.rescheduledItems.map((it) =>
-        it.id === itemId ? { ...it, completed: !it.completed } : it
-      );
-      return {
-        ...prev,
-        dayCurriculumLogs: {
-          ...prev.dayCurriculumLogs,
-          [date]: {
-            ...current,
-            rescheduledItems: nextItems,
-            dayMarkedCompleted: nextItems.every((i) => i.completed)
-              ? current.dayMarkedCompleted
-              : false,
-          },
-        },
-      };
-    });
-  }, []);
-
-  const rescheduleDayToDate = useCallback((fromDate: string, toDate: string) => {
-    if (!fromDate || !toDate || fromDate === toDate) return;
-    setState((prev) => {
-      const { dayNumber, roadmapDay } = getRoadmapDayForDate(prev, fromDate);
-      if (!roadmapDay || !dayNumber) return prev;
-
-      const sourceCur = getOrCreateDayCurriculum(prev, fromDate);
-      const targetCur = getOrCreateDayCurriculum(prev, toDate);
-
-      const unfinishedSubtopics = roadmapDay.subtopics.filter(
-        (_, idx) => !sourceCur.subtopicsCompleted[idx]
-      );
-      const needPractical = !sourceCur.practicalCompleted;
-
-      if (unfinishedSubtopics.length === 0 && !needPractical) {
-        return prev;
-      }
-
-      const taskSummaryParts: string[] = [];
-      if (unfinishedSubtopics.length > 0) {
-        taskSummaryParts.push(`Subtopics: ${unfinishedSubtopics.join(', ')}`);
-      }
-      if (needPractical) {
-        taskSummaryParts.push(`Coding Task: ${roadmapDay.practicalTask}`);
-      }
-
-      const newItem: RescheduledTaskItem = {
-        id: createId('resched'),
-        fromDate,
-        originalDayNumber: dayNumber,
-        title: `Day ${dayNumber} Catch-up: ${roadmapDay.mainTopic}`,
-        practicalTask: taskSummaryParts.join(' · '),
-        estimatedMinutes: Math.max(30, Math.round(roadmapDay.estimatedMinutes * 0.5)),
-        completed: false,
-        notes: '',
-      };
-
-      return {
-        ...prev,
-        dayCurriculumLogs: {
-          ...prev.dayCurriculumLogs,
-          [fromDate]: {
-            ...sourceCur,
-            rescheduledToDate: toDate,
-          },
-          [toDate]: {
-            ...targetCur,
-            rescheduledItems: [...targetCur.rescheduledItems, newItem],
-            dayMarkedCompleted: false,
-          },
-        },
-      };
-    });
-  }, []);
-
   const setDayMarkedCompleted = useCallback(
-    (date: string, completed: boolean): boolean => {
+    (dayNumber: number, completed: boolean, completionDate: string): boolean => {
       if (completed) {
-        const check = canMarkDayCompleted(state, date);
+        const schedule = computeSequentialSchedule(state, todayStr);
+        if (dayNumber > schedule.currentLearningDay) {
+          return false;
+        }
+        const check = canCompleteLearningDay(state, dayNumber, completionDate);
         if (!check.canComplete) {
           return false;
         }
       }
       setState((prev) => {
-        if (completed && !canMarkDayCompleted(prev, date).canComplete) {
-          return prev;
+        const schedule = computeSequentialSchedule(prev, todayStr);
+        if (completed) {
+          if (dayNumber > schedule.currentLearningDay) return prev;
+          if (!canCompleteLearningDay(prev, dayNumber, completionDate).canComplete) {
+            return prev;
+          }
         }
-        const current = getOrCreateDayCurriculum(prev, date);
+        const current = getOrCreateLearningDayProgress(prev, dayNumber);
         return {
           ...prev,
-          dayCurriculumLogs: {
-            ...prev.dayCurriculumLogs,
-            [date]: {
+          dayProgress: {
+            ...prev.dayProgress,
+            [dayNumber]: {
               ...current,
-              dayMarkedCompleted: completed,
-              completedAt: completed ? new Date().toISOString() : undefined,
+              completed,
+              completedOnDate: completed ? completionDate : undefined,
             },
           },
         };
       });
       return true;
     },
-    [state]
+    [state, todayStr]
   );
 
   const updateRoadmapDay = useCallback(
@@ -405,19 +355,11 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
         },
       };
 
-      const cur = getOrCreateDayCurriculum(prev, date);
       return {
         ...prev,
         habitLogs: {
           ...prev.habitLogs,
           [date]: updatedLog,
-        },
-        dayCurriculumLogs: {
-          ...prev.dayCurriculumLogs,
-          [date]: {
-            ...cur,
-            dayMarkedCompleted: nextCompleted ? cur.dayMarkedCompleted : false,
-          },
         },
       };
     });
@@ -1055,8 +997,6 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
       togglePracticalTask,
       updateCurriculumNotes,
       updateCurriculumActualMinutes,
-      toggleRescheduledItem,
-      rescheduleDayToDate,
       setDayMarkedCompleted,
       updateRoadmapDay,
       toggleHabit,
@@ -1109,8 +1049,6 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
       togglePracticalTask,
       updateCurriculumNotes,
       updateCurriculumActualMinutes,
-      toggleRescheduledItem,
-      rescheduleDayToDate,
       setDayMarkedCompleted,
       updateRoadmapDay,
       toggleHabit,

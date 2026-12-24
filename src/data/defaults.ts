@@ -699,7 +699,7 @@ export const MOTIVATIONAL_MESSAGES = [
 
 export function createInitialState(): AppState {
   return {
-    version: 2,
+    version: 3,
     settings: {
       startDate: '2026-12-24',
       targetDays: 90,
@@ -724,6 +724,7 @@ export function createInitialState(): AppState {
       learningObjectives: [...d.learningObjectives],
       resourceLinks: d.resourceLinks.map((r) => ({ ...r })),
     })),
+    dayProgress: {},
     dayCurriculumLogs: {},
     habitLogs: {},
     projects: DEFAULT_PROJECTS.map((p) => ({

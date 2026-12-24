@@ -2,88 +2,77 @@ import {
   AlertTriangle,
   ArrowRight,
   Calendar as CalendarIcon,
-  CalendarPlus,
   CheckCircle2,
   Clock,
   Flag,
+  Lock,
 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { useTracker } from '../context/TrackerContext';
-import { addDays, formatShortDate, getJourneyDayInfo } from '../utils/date';
-import { getCombinedDayProgress } from '../utils/trackerEngine';
+import { formatShortDate } from '../utils/date';
+import {
+  computeSequentialSchedule,
+  getCombinedDayProgress,
+  resolveDateToLearningDay,
+} from '../utils/trackerEngine';
 import { Card, StatCard } from './ui/Cards';
 
-type StatusFilter = 'All' | 'Completed' | 'Missed' | 'In Progress' | 'Upcoming';
+type StatusFilter =
+  | 'All'
+  | 'Completed'
+  | 'Missed'
+  | 'Active'
+  | 'Locked';
 
 export const CalendarView: React.FC = () => {
-  const {
-    state,
-    todayStr,
-    setSelectedDate,
-    setActiveTab,
-    rescheduleDayToDate,
-  } = useTracker();
+  const { state, todayStr, setSelectedDate, setActiveTab } = useTracker();
 
   const [phaseFilter, setPhaseFilter] = useState<string>('All');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('All');
-  const [rescheduleSourceDate, setRescheduleSourceDate] = useState<string | null>(null);
-  const [rescheduleTargetDate, setRescheduleTargetDate] = useState<string>(() =>
-    addDays(todayStr, 1)
-  );
-  const [toast, setToast] = useState<string | null>(null);
 
-  const journey = getJourneyDayInfo(
-    state.settings.startDate,
-    state.settings.targetDays,
-    todayStr
+  const schedule = useMemo(
+    () => computeSequentialSchedule(state, todayStr),
+    [state, todayStr]
   );
 
-  const calendarDays = useMemo(() => {
-    return journey.journeyDates.map((dateStr, idx) => {
-      const dayNumber = idx + 1;
-      const roadmapDay =
-        state.roadmapDays.find((d) => d.dayNumber === dayNumber) ?? null;
+  const calendarSlots = useMemo(() => {
+    return schedule.calendarDates.map((dateStr) => {
+      const resolved = resolveDateToLearningDay(state, dateStr, todayStr);
+      const dayNumber = resolved.dayNumber ?? 1;
       const phase =
         state.phases.find(
           (p) => dayNumber >= p.startDay && dayNumber <= p.endDay
         ) ?? null;
       const prog = getCombinedDayProgress(state, dateStr, todayStr);
-      const curriculum = state.dayCurriculumLogs[dateStr];
 
       let statusLabel: Exclude<StatusFilter, 'All'>;
-      if (prog.dayMarkedCompleted) {
+      if (resolved.status === 'completed') {
         statusLabel = 'Completed';
-      } else if (prog.isMissed) {
+      } else if (
+        resolved.status === 'missed-on-date' ||
+        resolved.status === 'missed-pending'
+      ) {
         statusLabel = 'Missed';
-      } else if (prog.completedTasks > 0 || dateStr === todayStr) {
-        statusLabel = 'In Progress';
+      } else if (
+        resolved.status === 'active-today' ||
+        resolved.status === 'unlocked-upcoming'
+      ) {
+        statusLabel = 'Active';
       } else {
-        statusLabel = 'Upcoming';
+        statusLabel = 'Locked';
       }
 
       return {
         dateStr,
-        dayNumber,
-        roadmapDay,
+        resolved,
         phase,
         prog,
         statusLabel,
-        rescheduledToDate: curriculum?.rescheduledToDate,
       };
     });
-  }, [journey.journeyDates, state, todayStr]);
+  }, [schedule.calendarDates, state, todayStr]);
 
-  const completedCount = calendarDays.filter(
-    (d) => d.statusLabel === 'Completed'
-  ).length;
-  const missedCount = calendarDays.filter(
-    (d) => d.statusLabel === 'Missed'
-  ).length;
-  const inProgressCount = calendarDays.filter(
-    (d) => d.statusLabel === 'In Progress'
-  ).length;
-
-  const filteredDays = calendarDays.filter((item) => {
+  const filteredSlots = calendarSlots.filter((item) => {
     const matchPhase =
       phaseFilter === 'All' || item.phase?.id === phaseFilter;
     const matchStatus =
@@ -91,19 +80,9 @@ export const CalendarView: React.FC = () => {
     return matchPhase && matchStatus;
   });
 
-  const openDay = (dateStr: string) => {
+  const openDate = (dateStr: string) => {
     setSelectedDate(dateStr);
     setActiveTab('checklist');
-  };
-
-  const handleRescheduleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!rescheduleSourceDate || !rescheduleTargetDate) return;
-    rescheduleDayToDate(rescheduleSourceDate, rescheduleTargetDate);
-    setToast(
-      `Moved unfinished tasks from ${formatShortDate(rescheduleSourceDate)} to ${formatShortDate(rescheduleTargetDate)}.`
-    );
-    setRescheduleSourceDate(null);
   };
 
   return (
@@ -111,60 +90,52 @@ export const CalendarView: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white">
-            90-Day Roadmap Calendar
+            Sequential 90-Day Calendar
           </h1>
           <p className="mt-1 text-sm text-zinc-400">
-            {formatShortDate(state.settings.startDate)} – {formatShortDate(journey.endDate)} · Inspect any day, track missed tasks, or reschedule catch-up work
+            Start {formatShortDate(state.settings.startDate)} → Projected End{' '}
+            {formatShortDate(schedule.projectedEndDate)} · Next day unlocks only after manual completion
           </p>
         </div>
         <button
           type="button"
-          onClick={() => openDay(todayStr)}
+          onClick={() => openDate(todayStr)}
           className="luxury-btn-white inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer self-start"
         >
-          <span>Jump to Today (Day {journey.currentDay || 1})</span>
+          <span>Open Today (Day {schedule.currentLearningDay})</span>
           <ArrowRight className="w-3.5 h-3.5" />
         </button>
       </div>
 
-      {toast && (
-        <div className="p-3.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 text-xs flex items-center justify-between">
-          <span>{toast}</span>
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            className="text-emerald-200 hover:underline cursor-pointer"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          label="Total Roadmap Days"
-          value={calendarDays.length}
-          subtext="All 90 daily modules populated"
+          label="Current Learning Day"
+          value={`Day ${schedule.currentLearningDay}/${state.settings.targetDays}`}
+          subtext="Sequential progress (never skips)"
           icon={<CalendarIcon className="w-5 h-5" />}
         />
         <StatCard
           label="Completed Days"
-          value={completedCount}
-          subtext="Explicitly verified complete"
+          value={schedule.completedDaysCount}
+          subtext={`Out of ${state.settings.targetDays} learning days`}
           icon={<CheckCircle2 className="w-5 h-5" />}
           accentClass="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
         />
         <StatCard
-          label="Missed Days"
-          value={missedCount}
-          subtext="Never auto-completed; reschedule below"
+          label="Missed Calendar Dates"
+          value={schedule.missedCalendarDates.length}
+          subtext="Original tasks preserved; never auto-moved"
           icon={<AlertTriangle className="w-5 h-5" />}
-          accentClass="bg-rose-500/10 text-rose-400 border border-rose-500/20"
+          accentClass={
+            schedule.missedCalendarDates.length > 0
+              ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+              : 'bg-white/[0.06] text-zinc-300 border border-white/[0.08]'
+          }
         />
         <StatCard
-          label="Active / In Progress"
-          value={inProgressCount}
-          subtext={`Today is Day ${journey.currentDay || 0}`}
+          label="Projected Finish"
+          value={formatShortDate(schedule.projectedEndDate)}
+          subtext="Recalculates from actual completions"
           icon={<Clock className="w-5 h-5" />}
         />
       </div>
@@ -194,61 +165,20 @@ export const CalendarView: React.FC = () => {
           >
             <option value="All">All Statuses</option>
             <option value="Completed">Completed</option>
-            <option value="Missed">Missed</option>
-            <option value="In Progress">In Progress</option>
-            <option value="Upcoming">Upcoming</option>
+            <option value="Missed">Missed / Pending</option>
+            <option value="Active">Active / Unlocked</option>
+            <option value="Locked">Locked Future</option>
           </select>
         </div>
 
         <span className="text-xs text-zinc-400 font-mono-num">
-          Showing {filteredDays.length} of {calendarDays.length} days
+          Showing {filteredSlots.length} of {calendarSlots.length} calendar dates
         </span>
       </Card>
 
-      {/* Reschedule Modal / Inline Panel */}
-      {rescheduleSourceDate && (
-        <Card className="p-5 border-white/30 luxury-enter">
-          <form
-            onSubmit={handleRescheduleSubmit}
-            className="flex flex-col sm:flex-row sm:items-end justify-between gap-4"
-          >
-            <div>
-              <h2 className="text-sm font-semibold text-white">
-                Reschedule Unfinished Tasks from {formatShortDate(rescheduleSourceDate)}
-              </h2>
-              <p className="text-xs text-zinc-400 mt-0.5">
-                Creates a catch-up checklist item on the target date without falsely marking {formatShortDate(rescheduleSourceDate)} as completed.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="date"
-                required
-                value={rescheduleTargetDate}
-                onChange={(e) => setRescheduleTargetDate(e.target.value)}
-                className="px-3 py-2 rounded-xl border border-white/[0.14] bg-black text-white text-xs font-mono-num"
-              />
-              <button
-                type="submit"
-                className="luxury-btn-white px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
-              >
-                Move Unfinished Tasks
-              </button>
-              <button
-                type="button"
-                onClick={() => setRescheduleSourceDate(null)}
-                className="px-3 py-2 rounded-xl border border-white/[0.12] text-zinc-300 text-xs cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        </Card>
-      )}
-
-      {/* 90-Day Grid */}
+      {/* Calendar Date Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
-        {filteredDays.map((item) => {
+        {filteredSlots.map((item) => {
           const isToday = item.dateStr === todayStr;
           const borderStyle = isToday
             ? 'border-white/50 ring-1 ring-white/30 bg-white/[0.05]'
@@ -256,7 +186,9 @@ export const CalendarView: React.FC = () => {
             ? 'border-emerald-500/35 bg-emerald-500/[0.04]'
             : item.statusLabel === 'Missed'
             ? 'border-rose-500/35 bg-rose-500/[0.04]'
-            : 'border-white/[0.08] bg-[#070709]';
+            : item.statusLabel === 'Locked'
+            ? 'border-white/[0.06] bg-[#060608] opacity-80'
+            : 'border-white/[0.12] bg-[#070709]';
 
           return (
             <Card
@@ -268,26 +200,35 @@ export const CalendarView: React.FC = () => {
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs font-mono-num font-bold px-2 py-0.5 rounded-md bg-white text-black">
-                      Day {item.dayNumber}
+                      Day {item.resolved.dayNumber}
                     </span>
-                    <span className="text-xs font-mono-num text-zinc-400">
+                    <span className="text-xs font-mono-num text-zinc-300">
                       {formatShortDate(item.dateStr)}
                     </span>
                   </div>
                   <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                    className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
                       item.statusLabel === 'Completed'
                         ? 'bg-emerald-500/15 text-emerald-300'
                         : item.statusLabel === 'Missed'
                         ? 'bg-rose-500/15 text-rose-300'
                         : isToday
                         ? 'bg-white text-black'
-                        : 'bg-white/[0.08] text-zinc-300'
+                        : item.statusLabel === 'Locked'
+                        ? 'bg-white/[0.06] text-zinc-400'
+                        : 'bg-white/[0.1] text-white'
                     }`}
                   >
-                    {isToday && item.statusLabel !== 'Completed'
-                      ? 'Today'
-                      : item.statusLabel}
+                    {item.statusLabel === 'Locked' && <Lock className="w-2.5 h-2.5" />}
+                    <span>
+                      {isToday && item.statusLabel === 'Active'
+                        ? 'Active Today'
+                        : item.resolved.status === 'missed-on-date'
+                        ? 'Missed (Done Later)'
+                        : item.resolved.status === 'missed-pending'
+                        ? 'Missed · Pending'
+                        : item.statusLabel}
+                    </span>
                   </span>
                 </div>
 
@@ -295,19 +236,20 @@ export const CalendarView: React.FC = () => {
                   {item.phase?.name}: {item.phase?.title}
                 </p>
                 <h3 className="mt-0.5 text-sm font-semibold text-white line-clamp-2">
-                  {item.roadmapDay?.mainTopic ?? 'Custom Day'}
+                  {item.resolved.roadmapDay?.mainTopic ?? 'Roadmap Day'}
                 </h3>
 
-                {item.roadmapDay?.milestone && (
+                {item.resolved.status === 'missed-on-date' &&
+                  item.resolved.completedOnDate && (
+                    <p className="mt-1.5 text-[11px] text-amber-300">
+                      Completed on {formatShortDate(item.resolved.completedOnDate)}
+                    </p>
+                  )}
+
+                {item.resolved.roadmapDay?.milestone && (
                   <p className="mt-2 inline-flex items-center gap-1 text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/25 px-2 py-0.5 rounded-md">
                     <Flag className="w-3 h-3 shrink-0" />
-                    <span className="truncate">{item.roadmapDay.milestone}</span>
-                  </p>
-                )}
-
-                {item.rescheduledToDate && (
-                  <p className="mt-1.5 text-[11px] text-zinc-400">
-                    Catch-up scheduled → {formatShortDate(item.rescheduledToDate)}
+                    <span className="truncate">{item.resolved.roadmapDay.milestone}</span>
                   </p>
                 )}
               </div>
@@ -316,30 +258,13 @@ export const CalendarView: React.FC = () => {
                 <span className="text-xs font-mono-num text-zinc-300">
                   {item.prog.completionPercent}% ({item.prog.completedTasks}/{item.prog.totalTasks})
                 </span>
-                <div className="flex items-center gap-1.5">
-                  {item.statusLabel === 'Missed' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRescheduleSourceDate(item.dateStr);
-                        setRescheduleTargetDate(
-                          todayStr > item.dateStr ? todayStr : addDays(item.dateStr, 1)
-                        );
-                      }}
-                      title="Reschedule unfinished tasks"
-                      className="p-1.5 rounded-lg border border-white/[0.14] text-zinc-300 hover:text-white hover:bg-white/[0.08] cursor-pointer"
-                    >
-                      <CalendarPlus className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => openDay(item.dateStr)}
-                    className="px-2.5 py-1 rounded-lg bg-white/[0.08] hover:bg-white hover:text-black text-white text-xs font-medium transition-colors cursor-pointer"
-                  >
-                    Open
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => openDate(item.dateStr)}
+                  className="px-2.5 py-1 rounded-lg bg-white/[0.08] hover:bg-white hover:text-black text-white text-xs font-medium transition-colors cursor-pointer"
+                >
+                  Open
+                </button>
               </div>
             </Card>
           );

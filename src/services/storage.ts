@@ -6,7 +6,13 @@ import {
   DEFAULT_SCHEDULE_TEMPLATES,
   DEFAULT_SUBJECTS,
 } from '../data/defaults';
-import type { AppState, SubjectTrack } from '../types/tracker';
+import type {
+  AppState,
+  DayCurriculumState,
+  LearningDayProgress,
+  SubjectTrack,
+} from '../types/tracker';
+import { diffDays } from '../utils/date';
 
 export const STORAGE_KEY = 'personal_90_day_tracker_v1';
 
@@ -75,6 +81,39 @@ function mergeSubjectsForV2(existingSubjects: SubjectTrack[]): SubjectTrack[] {
   return merged;
 }
 
+function migrateDayProgressFromLogs(
+  startDate: string,
+  targetDays: number,
+  dayCurriculumLogs: Record<string, DayCurriculumState>
+): Record<number, LearningDayProgress> {
+  const result: Record<number, LearningDayProgress> = {};
+  const entries = Object.entries(dayCurriculumLogs).sort(([a], [b]) =>
+    a.localeCompare(b)
+  );
+  for (const [dateStr, cur] of entries) {
+    const dayNum = diffDays(startDate, dateStr) + 1;
+    if (dayNum < 1 || dayNum > targetDays) continue;
+    const hasActivity =
+      cur.subtopicsCompleted.some(Boolean) ||
+      cur.practicalCompleted ||
+      cur.notes.trim().length > 0 ||
+      cur.dayMarkedCompleted;
+    if (!hasActivity) continue;
+    result[dayNum] = {
+      dayNumber: dayNum,
+      subtopicsCompleted: [...cur.subtopicsCompleted],
+      practicalCompleted: cur.practicalCompleted,
+      actualMinutes: cur.actualMinutes,
+      notes: cur.notes,
+      completed: cur.dayMarkedCompleted,
+      completedOnDate: cur.dayMarkedCompleted
+        ? cur.completedAt?.slice(0, 10) || dateStr
+        : undefined,
+    };
+  }
+  return result;
+}
+
 export function sanitizeAndMigrateState(raw: unknown): AppState {
   const fallback = createInitialState();
   if (!raw || typeof raw !== 'object') {
@@ -96,19 +135,39 @@ export function sanitizeAndMigrateState(raw: unknown): AppState {
       ? parsed.subjects
       : [];
 
+  const targetDays =
+    parsed.settings &&
+    typeof parsed.settings.targetDays === 'number' &&
+    parsed.settings.targetDays >= 1
+      ? Math.floor(parsed.settings.targetDays)
+      : fallback.settings.targetDays;
+
+  const existingDayCurriculumLogs =
+    parsed.dayCurriculumLogs && typeof parsed.dayCurriculumLogs === 'object'
+      ? parsed.dayCurriculumLogs
+      : {};
+
+  const hasDayProgress =
+    parsed.dayProgress &&
+    typeof parsed.dayProgress === 'object' &&
+    Object.keys(parsed.dayProgress).length > 0;
+
+  const migratedDayProgress = hasDayProgress
+    ? parsed.dayProgress!
+    : migrateDayProgressFromLogs(
+        migratedStartDate,
+        targetDays,
+        existingDayCurriculumLogs
+      );
+
   return {
-    version: 2,
+    version: 3,
     settings: {
       ...fallback.settings,
       ...(parsed.settings ?? {}),
       startDate: migratedStartDate,
       theme: 'dark',
-      targetDays:
-        parsed.settings &&
-        typeof parsed.settings.targetDays === 'number' &&
-        parsed.settings.targetDays >= 1
-          ? Math.floor(parsed.settings.targetDays)
-          : fallback.settings.targetDays,
+      targetDays,
       streakThresholdPercent:
         parsed.settings &&
         typeof parsed.settings.streakThresholdPercent === 'number' &&
@@ -136,10 +195,8 @@ export function sanitizeAndMigrateState(raw: unknown): AppState {
       !isV1Upgrade && Array.isArray(parsed.roadmapDays) && parsed.roadmapDays.length > 0
         ? parsed.roadmapDays
         : fallback.roadmapDays,
-    dayCurriculumLogs:
-      parsed.dayCurriculumLogs && typeof parsed.dayCurriculumLogs === 'object'
-        ? parsed.dayCurriculumLogs
-        : {},
+    dayProgress: migratedDayProgress,
+    dayCurriculumLogs: existingDayCurriculumLogs,
     habitLogs:
       parsed.habitLogs && typeof parsed.habitLogs === 'object'
         ? parsed.habitLogs
@@ -186,7 +243,7 @@ export class LocalStorageAdapter implements StorageAdapter {
       }
       const parsed = JSON.parse(raw);
       const migrated = sanitizeAndMigrateState(parsed);
-      if (!parsed.version || parsed.version < 2) {
+      if (!parsed.version || parsed.version < 3) {
         this.save(migrated);
       }
       return migrated;

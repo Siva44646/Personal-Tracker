@@ -80,6 +80,16 @@ export interface RoadmapDay {
   milestone?: string;
 }
 
+export interface LearningDayProgress {
+  dayNumber: number; // 1..90
+  subtopicsCompleted: boolean[];
+  practicalCompleted: boolean;
+  actualMinutes?: number;
+  notes: string;
+  completed: boolean;
+  completedOnDate?: string; // Actual calendar YYYY-MM-DD when manually completed
+}
+
 export interface RescheduledTaskItem {
   id: string;
   fromDate: string;
@@ -252,6 +262,7 @@ export interface AppState {
   englishTemplate: EnglishTemplateItem[];
   phases: JourneyPhase[];
   roadmapDays: RoadmapDay[];
+  dayProgress: Record<number, LearningDayProgress>;
   dayCurriculumLogs: Record<string, DayCurriculumState>;
   habitLogs: Record<string, DailyHabitLog>;
   projects: RoadmapProject[];
