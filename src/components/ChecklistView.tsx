@@ -10,7 +10,6 @@ import {
   Edit3,
   ExternalLink,
   FileText,
-  Lock,
   NotebookPen,
   Plus,
   Save,
@@ -30,7 +29,6 @@ import {
 } from '../utils/date';
 import {
   canCompleteLearningDay,
-  computeSequentialSchedule,
   getCombinedDayProgress,
   getOrCreateDailyLog,
   getOrCreateHabitLog,
@@ -125,7 +123,6 @@ export const ChecklistView: React.FC = () => {
     ensureLogForDate(selectedDate);
   }, [selectedDate, ensureLogForDate]);
 
-  const schedule = computeSequentialSchedule(state, todayStr);
   const resolved = resolveDateToLearningDay(state, selectedDate, todayStr);
   const dayNumber = resolved.dayNumber;
   const roadmapDay = resolved.roadmapDay;
@@ -137,10 +134,9 @@ export const ChecklistView: React.FC = () => {
   const combined = getCombinedDayProgress(state, selectedDate, todayStr);
   const habitLog = getOrCreateHabitLog(state, selectedDate);
 
-  const completionGate =
-    dayNumber && !resolved.isLocked
-      ? canCompleteLearningDay(state, dayNumber, selectedDate)
-      : { canComplete: false, reasons: ['Complete previous learning day first'] };
+  const completionGate = dayNumber
+    ? canCompleteLearningDay(state, dayNumber, selectedDate)
+    : { canComplete: false, reasons: [] };
 
   const startEditTask = (task: DailyTaskItem) => {
     setEditingTaskId(task.id);
@@ -202,10 +198,7 @@ export const ChecklistView: React.FC = () => {
       );
     } else {
       setStatusFeedback(
-        `Day ${dayNumber} completed on ${formatShortDate(selectedDate)}! Day ${Math.min(
-          state.settings.targetDays,
-          dayNumber + 1
-        )} is now unlocked.`
+        `Day ${dayNumber} completed on ${formatShortDate(selectedDate)}!`
       );
     }
   };
@@ -262,11 +255,6 @@ export const ChecklistView: React.FC = () => {
         return {
           text: `Unlocked · Scheduled ${formatShortDate(selectedDate)}`,
           cls: 'bg-white/[0.12] text-white border-white/25',
-        };
-      case 'locked-future':
-        return {
-          text: `Locked · Complete Day ${schedule.currentLearningDay} first`,
-          cls: 'bg-white/[0.06] text-zinc-400 border-white/[0.12]',
         };
       default:
         return {
@@ -394,30 +382,21 @@ export const ChecklistView: React.FC = () => {
             <button
               type="button"
               onClick={handleMarkDayCompleteClick}
-              disabled={
-                resolved.isLocked ||
-                (!dayProg.completed && !completionGate.canComplete)
-              }
+              disabled={!dayProg.completed && !completionGate.canComplete}
               title={
-                resolved.isLocked
-                  ? `Complete Day ${schedule.currentLearningDay} first`
-                  : completionGate.canComplete
+                completionGate.canComplete
                   ? `Mark Day ${dayNumber} completed`
                   : completionGate.reasons.join(' | ')
               }
               className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
                 dayProg.completed
                   ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 cursor-pointer'
-                  : !resolved.isLocked && completionGate.canComplete
+                  : completionGate.canComplete
                   ? 'luxury-btn-white cursor-pointer'
                   : 'bg-white/[0.06] text-zinc-500 border border-white/[0.08] cursor-not-allowed'
               }`}
             >
-              {resolved.isLocked ? (
-                <Lock className="w-3.5 h-3.5" />
-              ) : (
-                <CheckCircle2 className="w-4 h-4" />
-              )}
+              <CheckCircle2 className="w-4 h-4" />
               <span>
                 {dayProg.completed
                   ? `Day ${dayNumber} Completed (Undo)`
@@ -433,21 +412,11 @@ export const ChecklistView: React.FC = () => {
           heightClass="h-2.5"
         />
 
-        {resolved.isLocked && dayNumber && (
-          <p className="text-xs text-amber-300 flex items-center gap-1.5">
-            <Lock className="w-3.5 h-3.5 shrink-0" />
-            <span>
-              Day {dayNumber} is locked until you manually complete Day{' '}
-              {schedule.currentLearningDay}. Showing Day {dayNumber}&apos;s original roadmap preview below.
-            </span>
-          </p>
-        )}
-
-        {!resolved.isLocked && dayProg && !dayProg.completed && !completionGate.canComplete && (
+        {dayProg && !dayProg.completed && !completionGate.canComplete && (
           <p className="text-[11px] text-zinc-400 flex items-center gap-1.5">
             <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <span>
-              Unlock Day {Math.min(state.settings.targetDays, (dayNumber ?? 1) + 1)} by completing:{' '}
+              Complete to finish Day {dayNumber}:{' '}
               {completionGate.reasons.join(' · ')}
             </span>
           </p>
@@ -680,13 +649,8 @@ export const ChecklistView: React.FC = () => {
                         <button
                           key={`${sub}-${idx}`}
                           type="button"
-                          disabled={resolved.isLocked}
                           onClick={() => toggleSubtopic(dayNumber, idx)}
-                          className={`w-full text-left px-3.5 py-2.5 flex items-start gap-3 transition-colors ${
-                            resolved.isLocked
-                              ? 'opacity-60 cursor-not-allowed'
-                              : 'hover:bg-white/[0.03] cursor-pointer'
-                          }`}
+                          className="w-full text-left px-3.5 py-2.5 flex items-start gap-3 transition-colors hover:bg-white/[0.03] cursor-pointer"
                         >
                           <span
                             className={`mt-0.5 h-4 w-4 rounded border flex items-center justify-center shrink-0 transition-all ${
@@ -714,11 +678,8 @@ export const ChecklistView: React.FC = () => {
                 <div className="rounded-xl border border-white/[0.14] bg-white/[0.03] p-4 space-y-2.5">
                   <button
                     type="button"
-                    disabled={resolved.isLocked}
                     onClick={() => togglePracticalTask(dayNumber)}
-                    className={`w-full text-left flex items-start gap-3 ${
-                      resolved.isLocked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
-                    }`}
+                    className="w-full text-left flex items-start gap-3 cursor-pointer"
                   >
                     <span
                       className={`mt-0.5 h-5 w-5 rounded-md border flex items-center justify-center shrink-0 transition-all ${

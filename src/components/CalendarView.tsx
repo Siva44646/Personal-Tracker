@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Clock,
   Flag,
-  Lock,
 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { useTracker } from '../context/TrackerContext';
@@ -22,7 +21,7 @@ type StatusFilter =
   | 'Completed'
   | 'Missed'
   | 'Active'
-  | 'Locked';
+  | 'Upcoming';
 
 export const CalendarView: React.FC = () => {
   const { state, todayStr, setSelectedDate, setActiveTab } = useTracker();
@@ -53,13 +52,10 @@ export const CalendarView: React.FC = () => {
         resolved.status === 'missed-pending'
       ) {
         statusLabel = 'Missed';
-      } else if (
-        resolved.status === 'active-today' ||
-        resolved.status === 'unlocked-upcoming'
-      ) {
+      } else if (resolved.status === 'active-today') {
         statusLabel = 'Active';
       } else {
-        statusLabel = 'Locked';
+        statusLabel = 'Upcoming';
       }
 
       return {
@@ -94,7 +90,7 @@ export const CalendarView: React.FC = () => {
           </h1>
           <p className="mt-1 text-sm text-zinc-400">
             Start {formatShortDate(state.settings.startDate)} → Projected End{' '}
-            {formatShortDate(schedule.projectedEndDate)} · Next day unlocks only after manual completion
+            {formatShortDate(schedule.projectedEndDate)} · All {state.settings.targetDays} days unlocked
           </p>
         </div>
         <button
@@ -166,8 +162,8 @@ export const CalendarView: React.FC = () => {
             <option value="All">All Statuses</option>
             <option value="Completed">Completed</option>
             <option value="Missed">Missed / Pending</option>
-            <option value="Active">Active / Unlocked</option>
-            <option value="Locked">Locked Future</option>
+            <option value="Active">Active Today</option>
+            <option value="Upcoming">Upcoming (Unlocked)</option>
           </select>
         </div>
 
@@ -186,8 +182,6 @@ export const CalendarView: React.FC = () => {
             ? 'border-emerald-500/35 bg-emerald-500/[0.04]'
             : item.statusLabel === 'Missed'
             ? 'border-rose-500/35 bg-rose-500/[0.04]'
-            : item.statusLabel === 'Locked'
-            ? 'border-white/[0.06] bg-[#060608] opacity-80'
             : 'border-white/[0.12] bg-[#070709]';
 
           return (
@@ -214,12 +208,9 @@ export const CalendarView: React.FC = () => {
                         ? 'bg-rose-500/15 text-rose-300'
                         : isToday
                         ? 'bg-white text-black'
-                        : item.statusLabel === 'Locked'
-                        ? 'bg-white/[0.06] text-zinc-400'
                         : 'bg-white/[0.1] text-white'
                     }`}
                   >
-                    {item.statusLabel === 'Locked' && <Lock className="w-2.5 h-2.5" />}
                     <span>
                       {isToday && item.statusLabel === 'Active'
                         ? 'Active Today'
@@ -227,6 +218,8 @@ export const CalendarView: React.FC = () => {
                         ? 'Missed (Done Later)'
                         : item.resolved.status === 'missed-pending'
                         ? 'Missed · Pending'
+                        : item.statusLabel === 'Upcoming'
+                        ? 'Unlocked'
                         : item.statusLabel}
                     </span>
                   </span>

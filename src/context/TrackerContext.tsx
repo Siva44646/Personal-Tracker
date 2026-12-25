@@ -53,7 +53,6 @@ import type {
 import { getTodayDateStr } from '../utils/date';
 import {
   canCompleteLearningDay,
-  computeSequentialSchedule,
   createId,
   getOrCreateDailyLog,
   getOrCreateEnglishLog,
@@ -844,10 +843,6 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
   const toggleSubtopic = useCallback(
     (dayNumber: number, index: number) => {
       setState((prev) => {
-        const schedule = computeSequentialSchedule(prev, todayStr);
-        if (dayNumber > schedule.currentLearningDay) {
-          return prev;
-        }
         const current = getOrCreateLearningDayProgress(prev, dayNumber);
         const nextSubs = current.subtopicsCompleted.map((v, i) =>
           i === index ? !v : v
@@ -873,16 +868,12 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
         };
       });
     },
-    [todayStr, scheduleCloudSync]
+    [scheduleCloudSync]
   );
 
   const togglePracticalTask = useCallback(
     (dayNumber: number) => {
       setState((prev) => {
-        const schedule = computeSequentialSchedule(prev, todayStr);
-        if (dayNumber > schedule.currentLearningDay) {
-          return prev;
-        }
         const current = getOrCreateLearningDayProgress(prev, dayNumber);
         const nextPractical = !current.practicalCompleted;
         const updatedProg = {
@@ -905,7 +896,7 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
         };
       });
     },
-    [todayStr, scheduleCloudSync]
+    [scheduleCloudSync]
   );
 
   const updateCurriculumNotes = useCallback(
@@ -963,10 +954,6 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
   const setDayMarkedCompleted = useCallback(
     (dayNumber: number, completed: boolean, completionDate: string): boolean => {
       if (completed) {
-        const schedule = computeSequentialSchedule(stateRef.current, todayStr);
-        if (dayNumber > schedule.currentLearningDay) {
-          return false;
-        }
         const check = canCompleteLearningDay(
           stateRef.current,
           dayNumber,
@@ -977,9 +964,7 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
         }
       }
       setState((prev) => {
-        const schedule = computeSequentialSchedule(prev, todayStr);
         if (completed) {
-          if (dayNumber > schedule.currentLearningDay) return prev;
           if (!canCompleteLearningDay(prev, dayNumber, completionDate).canComplete) {
             return prev;
           }
@@ -1005,7 +990,7 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
       });
       return true;
     },
-    [todayStr, scheduleCloudSync]
+    [scheduleCloudSync]
   );
 
   const updateRoadmapDay = useCallback(

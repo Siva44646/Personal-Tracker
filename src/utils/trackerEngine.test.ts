@@ -113,11 +113,11 @@ describe('Sequential Date-Aware Progression & Missed Day Rules (Dec 24–28 Scen
     expect(dec27Slot.status).toBe('active-today');
     expect(dec27Slot.isLocked).toBe(false);
 
-    // Clicking Dec 28 shows Day 4 locked while Day 3 is still pending
+    // Clicking Dec 28 shows Day 4 already unlocked even while Day 3 is pending
     const dec28SlotBefore = resolveDateToLearningDay(state, '2026-12-28', todayDec27);
     expect(dec28SlotBefore.dayNumber).toBe(4);
-    expect(dec28SlotBefore.status).toBe('locked-future');
-    expect(dec28SlotBefore.isLocked).toBe(true);
+    expect(dec28SlotBefore.status).toBe('unlocked-upcoming');
+    expect(dec28SlotBefore.isLocked).toBe(false);
 
     // Now manually complete Day 3 on Dec 27
     state.dayProgress[3] = {

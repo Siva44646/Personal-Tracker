@@ -296,7 +296,7 @@ export function computeSequentialSchedule(
         activeDate: plannedDate,
         completed: false,
         isCurrent: false,
-        isLocked: true,
+        isLocked: false,
         missedDates: [],
       };
       prevAnchorDate = plannedDate;
@@ -339,7 +339,7 @@ export function resolveDateToLearningDay(
       roadmapDay: null,
       status: 'before-start',
       plannedDate: null,
-      isLocked: true,
+      isLocked: false,
     };
   }
 
@@ -412,8 +412,13 @@ export function resolveDateToLearningDay(
     }
   }
 
-  // 4. Future locked learning days
-  const futureMatch = entries.find((s) => s.isLocked && s.plannedDate === dateStr);
+  // 4. Future unlocked learning days
+  const futureMatch = entries.find(
+    (s) =>
+      !s.completed &&
+      s.dayNumber !== schedule.currentLearningDay &&
+      s.plannedDate === dateStr
+  );
   if (futureMatch) {
     const roadmapDay =
       state.roadmapDays.find((d) => d.dayNumber === futureMatch.dayNumber) ?? null;
@@ -421,9 +426,9 @@ export function resolveDateToLearningDay(
       date: dateStr,
       dayNumber: futureMatch.dayNumber,
       roadmapDay,
-      status: 'locked-future',
+      status: 'unlocked-upcoming',
       plannedDate: futureMatch.plannedDate,
-      isLocked: true,
+      isLocked: false,
     };
   }
 
@@ -433,7 +438,7 @@ export function resolveDateToLearningDay(
     roadmapDay: null,
     status: 'after-end',
     plannedDate: null,
-    isLocked: true,
+    isLocked: false,
   };
 }
 
