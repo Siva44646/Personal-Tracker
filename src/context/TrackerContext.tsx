@@ -52,7 +52,6 @@ import type {
 } from '../types/tracker';
 import { getTodayDateStr } from '../utils/date';
 import {
-  canCompleteLearningDay,
   createId,
   getOrCreateDailyLog,
   getOrCreateEnglishLog,
@@ -953,22 +952,7 @@ export const TrackerProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const setDayMarkedCompleted = useCallback(
     (dayNumber: number, completed: boolean, completionDate: string): boolean => {
-      if (completed) {
-        const check = canCompleteLearningDay(
-          stateRef.current,
-          dayNumber,
-          completionDate
-        );
-        if (!check.canComplete) {
-          return false;
-        }
-      }
       setState((prev) => {
-        if (completed) {
-          if (!canCompleteLearningDay(prev, dayNumber, completionDate).canComplete) {
-            return prev;
-          }
-        }
         const current = getOrCreateLearningDayProgress(prev, dayNumber);
         const updatedProg = {
           ...current,

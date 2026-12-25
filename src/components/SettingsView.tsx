@@ -13,7 +13,7 @@ import {
 import React, { useRef, useState } from 'react';
 import { useTracker } from '../context/TrackerContext';
 import type { TaskCategory } from '../types/tracker';
-import { formatDuration, formatTime12h } from '../utils/date';
+import { formatDuration } from '../utils/date';
 import { SyncStatusBadge } from './SyncStatusBadge';
 import { Card } from './ui/Cards';
 
@@ -390,20 +390,11 @@ export const SettingsView: React.FC = () => {
           onSubmit={handleAddTemplate}
           className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.08]"
         >
-          <div className="sm:col-span-2">
-            <input
-              type="time"
-              required
-              value={newTpl.time}
-              onChange={(e) => setNewTpl((t) => ({ ...t, time: e.target.value }))}
-              className="w-full px-2.5 py-1.5 rounded-lg border border-white/[0.12] bg-black text-white text-xs"
-            />
-          </div>
-          <div className="sm:col-span-4">
+          <div className="sm:col-span-5">
             <input
               type="text"
               required
-              placeholder="New daily block title..."
+              placeholder="New daily task title..."
               value={newTpl.title}
               onChange={(e) => setNewTpl((t) => ({ ...t, title: e.target.value }))}
               className="w-full px-2.5 py-1.5 rounded-lg border border-white/[0.12] bg-black text-white text-xs"
@@ -421,7 +412,7 @@ export const SettingsView: React.FC = () => {
               className="w-full px-2.5 py-1.5 rounded-lg border border-white/[0.12] bg-black text-white text-xs font-mono-num"
             />
           </div>
-          <div className="sm:col-span-2">
+          <div className="sm:col-span-3">
             <select
               value={newTpl.category}
               onChange={(e) =>
@@ -455,22 +446,7 @@ export const SettingsView: React.FC = () => {
                 tpl.active ? '' : 'opacity-45'
               }`}
             >
-              <div className="sm:col-span-2">
-                <input
-                  type="time"
-                  value={tpl.time}
-                  onChange={(e) =>
-                    updateScheduleTemplate(tpl.id, { time: e.target.value })
-                  }
-                  aria-label={`Time for ${tpl.title}`}
-                  className="w-full px-2 py-1 rounded-lg border border-white/[0.12] bg-black text-white text-xs font-mono-num"
-                />
-                <span className="text-[10px] text-zinc-500 font-mono-num">
-                  {formatTime12h(tpl.time)}
-                </span>
-              </div>
-
-              <div className="sm:col-span-4">
+              <div className="sm:col-span-5">
                 <input
                   type="text"
                   value={tpl.title}
@@ -481,7 +457,7 @@ export const SettingsView: React.FC = () => {
                 />
               </div>
 
-              <div className="sm:col-span-2 flex items-center gap-1.5">
+              <div className="sm:col-span-3 flex items-center gap-1.5">
                 <input
                   type="number"
                   min={0}

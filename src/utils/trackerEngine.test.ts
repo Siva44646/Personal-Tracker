@@ -60,8 +60,8 @@ describe('90-Day AI Roadmap Data & Date Window', () => {
   });
 });
 
-describe('Sequential Date-Aware Progression & Missed Day Rules (Dec 24–28 Scenario)', () => {
-  it('keeps Day 3 pending on Dec 27 when missed on Dec 26, and unlocks Day 4 on Dec 28 only after Day 3 is completed', () => {
+describe('Independent 1:1 Daily Progression (No Day-to-Day Locking or Shifting)', () => {
+  it('keeps every day mapped 1:1 to its own date and lets you open/tick any day independently', () => {
     const state = createInitialState();
 
     // Complete Day 1 on Dec 24 and Day 2 on Dec 25
@@ -83,7 +83,7 @@ describe('Sequential Date-Aware Progression & Missed Day Rules (Dec 24–28 Scen
       completedOnDate: '2026-12-25',
     };
 
-    // Partially start Day 3 on Dec 26 (1 subtopic done, NOT completed)
+    // Partially start Day 3 on Dec 26 (NOT completed)
     const d3Prog = getOrCreateLearningDayProgress(state, 3);
     state.dayProgress[3] = {
       ...d3Prog,
@@ -92,34 +92,33 @@ describe('Sequential Date-Aware Progression & Missed Day Rules (Dec 24–28 Scen
       completed: false,
     };
 
-    // Today is Dec 27, 2026
+    // Today is Dec 27, 2026 -> Dec 27 MUST still be Day 4 (never blocked by Day 3!)
     const todayDec27 = '2026-12-27';
     const schedBefore = computeSequentialSchedule(state, todayDec27);
 
-    // Current learning day MUST still be Day 3 (not Day 4!)
-    expect(schedBefore.currentLearningDay).toBe(3);
+    expect(schedBefore.currentLearningDay).toBe(4);
     expect(schedBefore.completedDaysCount).toBe(2);
     expect(schedBefore.missedCalendarDates.map((m) => m.date)).toEqual(['2026-12-26']);
 
-    // Clicking Dec 26 shows original Day 3 as missed-pending with its preserved subtopic progress
+    // Dec 26 remains Day 3 (missed-pending, still unlocked)
     const dec26Slot = resolveDateToLearningDay(state, '2026-12-26', todayDec27);
     expect(dec26Slot.dayNumber).toBe(3);
     expect(dec26Slot.status).toBe('missed-pending');
     expect(dec26Slot.isLocked).toBe(false);
 
-    // Clicking Dec 27 shows Day 3 again (active today), NOT Day 4!
+    // Dec 27 is Day 4 (active-today, unlocked)
     const dec27Slot = resolveDateToLearningDay(state, '2026-12-27', todayDec27);
-    expect(dec27Slot.dayNumber).toBe(3);
+    expect(dec27Slot.dayNumber).toBe(4);
     expect(dec27Slot.status).toBe('active-today');
     expect(dec27Slot.isLocked).toBe(false);
 
-    // Clicking Dec 28 shows Day 4 already unlocked even while Day 3 is pending
-    const dec28SlotBefore = resolveDateToLearningDay(state, '2026-12-28', todayDec27);
-    expect(dec28SlotBefore.dayNumber).toBe(4);
-    expect(dec28SlotBefore.status).toBe('unlocked-upcoming');
-    expect(dec28SlotBefore.isLocked).toBe(false);
+    // Dec 28 is Day 5 (unlocked-upcoming)
+    const dec28Slot = resolveDateToLearningDay(state, '2026-12-28', todayDec27);
+    expect(dec28Slot.dayNumber).toBe(5);
+    expect(dec28Slot.status).toBe('unlocked-upcoming');
+    expect(dec28Slot.isLocked).toBe(false);
 
-    // Now manually complete Day 3 on Dec 27
+    // Completing Day 3 later updates overall completed count without shifting Day 4/5
     state.dayProgress[3] = {
       ...state.dayProgress[3],
       subtopicsCompleted: d3Prog.subtopicsCompleted.map(() => true),
@@ -131,36 +130,19 @@ describe('Sequential Date-Aware Progression & Missed Day Rules (Dec 24–28 Scen
     const schedAfter = computeSequentialSchedule(state, todayDec27);
     expect(schedAfter.currentLearningDay).toBe(4);
     expect(schedAfter.completedDaysCount).toBe(3);
-    expect(schedAfter.daySchedules[4].plannedDate).toBe('2026-12-28');
-    expect(schedAfter.projectedEndDate).toBe('2027-03-24'); // Shifted by 1 missed day!
-
-    // Dec 26 retains missed status (completed later on Dec 27)
-    const dec26After = resolveDateToLearningDay(state, '2026-12-26', todayDec27);
-    expect(dec26After.dayNumber).toBe(3);
-    expect(dec26After.status).toBe('missed-on-date');
-    expect(dec26After.completedOnDate).toBe('2026-12-27');
-
-    // Dec 27 shows Day 3 completed
-    const dec27After = resolveDateToLearningDay(state, '2026-12-27', todayDec27);
-    expect(dec27After.dayNumber).toBe(3);
-    expect(dec27After.status).toBe('completed');
-
-    // Dec 28 unlocks Day 4!
-    const dec28After = resolveDateToLearningDay(state, '2026-12-28', todayDec27);
-    expect(dec28After.dayNumber).toBe(4);
-    expect(dec28After.status).toBe('unlocked-upcoming');
-    expect(dec28After.isLocked).toBe(false);
+    expect(schedAfter.daySchedules[4].plannedDate).toBe('2026-12-27');
+    expect(schedAfter.daySchedules[5].plannedDate).toBe('2026-12-28');
   });
 
-  it('never advances to Day 2 automatically when date changes from Dec 24 to Dec 30 without completing Day 1', () => {
+  it('never shifts Day 7 away from Dec 30 even if Day 1 (Dec 24) is not completed', () => {
     const state = createInitialState();
     const todayDec30 = '2026-12-30';
     const sched = computeSequentialSchedule(state, todayDec30);
 
-    expect(sched.currentLearningDay).toBe(1);
-    expect(sched.missedCalendarDates).toHaveLength(6); // Dec 24..29 missed for Day 1
+    expect(sched.currentLearningDay).toBe(7);
+    expect(sched.missedCalendarDates).toHaveLength(6); // Dec 24..29 pending independently
     const dec30Slot = resolveDateToLearningDay(state, todayDec30, todayDec30);
-    expect(dec30Slot.dayNumber).toBe(1);
+    expect(dec30Slot.dayNumber).toBe(7);
     expect(dec30Slot.status).toBe('active-today');
   });
 });

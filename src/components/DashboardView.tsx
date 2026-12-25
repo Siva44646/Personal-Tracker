@@ -84,7 +84,7 @@ export const DashboardView: React.FC = () => {
   const activePhase = getActivePhaseForDay(state.phases, currentDayNum);
   const motivation = getDailyMotivation(todayStr, todayCombined.completionPercent);
 
-  const pendingPreviousDays = currentSchedule?.missedDates ?? [];
+  const pendingPreviousDays = schedule.missedCalendarDates;
   const hasPendingPrevious = pendingPreviousDays.length > 0;
 
   const upcomingMilestones = state.roadmapDays
@@ -164,7 +164,7 @@ export const DashboardView: React.FC = () => {
         </div>
       </div>
 
-      {/* Pending Previous Days Notification (never forces tasks into future days) */}
+      {/* Incomplete Previous Days Notification (independent of today's tasks) */}
       {hasPendingPrevious && (
         <Card className="p-4 sm:px-5 border-amber-500/40 bg-amber-500/[0.06]">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -172,28 +172,28 @@ export const DashboardView: React.FC = () => {
               <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <div className="text-xs sm:text-sm">
                 <p className="font-semibold text-amber-200">
-                  Pending Previous Day: Day {currentDayNum} was originally scheduled for{' '}
-                  {formatShortDate(currentSchedule.plannedDate)}
+                  Previous Day Pending: Day {pendingPreviousDays[0].dayNumber} (
+                  {formatShortDate(pendingPreviousDays[0].date)})
                 </p>
                 <p className="text-zinc-300 mt-0.5">
-                  Day {currentDayNum + 1} stays locked until you manually complete Day {currentDayNum}. Complete Day {currentDayNum} today ({formatShortDate(todayStr)}) or revisit {formatShortDate(pendingPreviousDays[0])}.
+                  Every day is independent — you can open {formatShortDate(pendingPreviousDays[0].date)} anytime to tick its tasks without affecting today.
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => openDateInExecution(pendingPreviousDays[0])}
+                onClick={() => openDateInExecution(pendingPreviousDays[0].date)}
                 className="px-3 py-1.5 rounded-xl border border-amber-400/40 text-amber-200 hover:bg-amber-500/15 text-xs font-medium cursor-pointer"
               >
-                Open {formatShortDate(pendingPreviousDays[0])}
+                Open {formatShortDate(pendingPreviousDays[0].date)}
               </button>
               <button
                 type="button"
                 onClick={() => openDateInExecution(todayStr)}
                 className="luxury-btn-white px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer"
               >
-                Complete Today
+                Open Today
               </button>
             </div>
           </div>
@@ -525,7 +525,7 @@ export const DashboardView: React.FC = () => {
                 <span>7-Phase AI Roadmap Progress</span>
               </h2>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Sequential day completion across all 7 phases
+                Independent daily progress across all 7 phases
               </p>
             </div>
             <button

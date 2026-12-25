@@ -86,11 +86,11 @@ export const CalendarView: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white">
-            Sequential 90-Day Calendar
+            90-Day Calendar
           </h1>
           <p className="mt-1 text-sm text-zinc-400">
-            Start {formatShortDate(state.settings.startDate)} → Projected End{' '}
-            {formatShortDate(schedule.projectedEndDate)} · All {state.settings.targetDays} days unlocked
+            Start {formatShortDate(state.settings.startDate)} → End{' '}
+            {formatShortDate(schedule.projectedEndDate)} · Open any day independently and tick tasks freely
           </p>
         </div>
         <button
@@ -105,9 +105,9 @@ export const CalendarView: React.FC = () => {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          label="Current Learning Day"
+          label="Today's Roadmap Day"
           value={`Day ${schedule.currentLearningDay}/${state.settings.targetDays}`}
-          subtext="Sequential progress (never skips)"
+          subtext="Open & complete any day anytime"
           icon={<CalendarIcon className="w-5 h-5" />}
         />
         <StatCard
@@ -118,9 +118,9 @@ export const CalendarView: React.FC = () => {
           accentClass="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
         />
         <StatCard
-          label="Missed Calendar Dates"
+          label="Past Pending Days"
           value={schedule.missedCalendarDates.length}
-          subtext="Original tasks preserved; never auto-moved"
+          subtext="Independent — never blocks today"
           icon={<AlertTriangle className="w-5 h-5" />}
           accentClass={
             schedule.missedCalendarDates.length > 0
@@ -129,9 +129,9 @@ export const CalendarView: React.FC = () => {
           }
         />
         <StatCard
-          label="Projected Finish"
+          label="Target Finish"
           value={formatShortDate(schedule.projectedEndDate)}
-          subtext="Recalculates from actual completions"
+          subtext="Fixed 90-day calendar span"
           icon={<Clock className="w-5 h-5" />}
         />
       </div>

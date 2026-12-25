@@ -25,7 +25,6 @@ import {
   formatDisplayDate,
   formatDuration,
   formatShortDate,
-  formatTime12h,
 } from '../utils/date';
 import {
   canCompleteLearningDay,
@@ -305,16 +304,37 @@ export const ChecklistView: React.FC = () => {
             <input
               type="date"
               value={selectedDate}
-              onChange={(e) => {
-                if (e.target.value) {
-                  setSelectedDate(e.target.value);
-                  setStatusFeedback(null);
-                }
-              }}
-              aria-label="Select date"
-              className="pl-9 pr-3 py-2 rounded-xl border border-white/[0.12] bg-[#0b0b0f] text-white text-sm font-mono-num"
-            />
+            onChange={(e) => {
+              if (e.target.value) {
+                setSelectedDate(e.target.value);
+                setStatusFeedback(null);
+              }
+            }}
+            aria-label="Select date"
+            className="pl-9 pr-3 py-2 rounded-xl border border-white/[0.12] bg-[#0b0b0f] text-white text-sm font-mono-num"
+          />
           </div>
+          <select
+            value={dayNumber ?? ''}
+            onChange={(e) => {
+              const val = Number(e.target.value);
+              if (val >= 1) {
+                setSelectedDate(addDays(state.settings.startDate, val - 1));
+                setStatusFeedback(null);
+              }
+            }}
+            aria-label="Select learning day"
+            className="px-3 py-2 rounded-xl border border-white/[0.12] bg-[#0b0b0f] text-white text-xs sm:text-sm font-medium cursor-pointer"
+          >
+            {!dayNumber && <option value="">Select Day</option>}
+            {Array.from({ length: state.settings.targetDays }, (_, i) => i + 1).map(
+              (d) => (
+                <option key={d} value={d}>
+                  Day {d} ({formatShortDate(addDays(state.settings.startDate, d - 1))})
+                </option>
+              )
+            )}
+          </select>
           <button
             type="button"
             onClick={() => {
@@ -382,18 +402,15 @@ export const ChecklistView: React.FC = () => {
             <button
               type="button"
               onClick={handleMarkDayCompleteClick}
-              disabled={!dayProg.completed && !completionGate.canComplete}
               title={
-                completionGate.canComplete
-                  ? `Mark Day ${dayNumber} completed`
-                  : completionGate.reasons.join(' | ')
-              }
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
                 dayProg.completed
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 cursor-pointer'
-                  : completionGate.canComplete
-                  ? 'luxury-btn-white cursor-pointer'
-                  : 'bg-white/[0.06] text-zinc-500 border border-white/[0.08] cursor-not-allowed'
+                  ? `Mark Day ${dayNumber} incomplete`
+                  : `Mark Day ${dayNumber} completed`
+              }
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                dayProg.completed
+                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                  : 'luxury-btn-white'
               }`}
             >
               <CheckCircle2 className="w-4 h-4" />
@@ -416,7 +433,7 @@ export const ChecklistView: React.FC = () => {
           <p className="text-[11px] text-zinc-400 flex items-center gap-1.5">
             <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <span>
-              Complete to finish Day {dayNumber}:{' '}
+              Remaining for Day {dayNumber}:{' '}
               {completionGate.reasons.join(' · ')}
             </span>
           </p>
@@ -923,19 +940,7 @@ export const ChecklistView: React.FC = () => {
                 Add Timetable Block for {formatShortDate(selectedDate)}
               </h3>
               <form onSubmit={handleAddTask} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-medium text-zinc-400 mb-1">
-                    Time
-                  </label>
-                  <input
-                    type="time"
-                    required
-                    value={newTask.time}
-                    onChange={(e) => setNewTask((p) => ({ ...p, time: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-lg border border-white/[0.12] bg-black text-white text-sm"
-                  />
-                </div>
-                <div className="sm:col-span-4">
+                <div className="sm:col-span-6">
                   <label className="block text-[11px] font-medium text-zinc-400 mb-1">
                     Task Name
                   </label>
@@ -950,7 +955,7 @@ export const ChecklistView: React.FC = () => {
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-[11px] font-medium text-zinc-400 mb-1">
-                    Duration (min)
+                    Time Needed (min)
                   </label>
                   <input
                     type="number"
@@ -1054,18 +1059,7 @@ export const ChecklistView: React.FC = () => {
                   >
                     {isEditing ? (
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-                        <div className="sm:col-span-2">
-                          <label className="block text-[10px] text-zinc-400 mb-1">Time</label>
-                          <input
-                            type="time"
-                            value={editDraft.time}
-                            onChange={(e) =>
-                              setEditDraft((d) => d && { ...d, time: e.target.value })
-                            }
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-white/[0.15] bg-black text-white text-xs"
-                          />
-                        </div>
-                        <div className="sm:col-span-4">
+                        <div className="sm:col-span-5">
                           <label className="block text-[10px] text-zinc-400 mb-1">Title</label>
                           <input
                             type="text"
@@ -1077,7 +1071,9 @@ export const ChecklistView: React.FC = () => {
                           />
                         </div>
                         <div className="sm:col-span-2">
-                          <label className="block text-[10px] text-zinc-400 mb-1">Mins</label>
+                          <label className="block text-[10px] text-zinc-400 mb-1">
+                            Mins
+                          </label>
                           <input
                             type="number"
                             min={0}
@@ -1091,7 +1087,7 @@ export const ChecklistView: React.FC = () => {
                             className="w-full px-2.5 py-1.5 rounded-lg border border-white/[0.15] bg-black text-white text-xs"
                           />
                         </div>
-                        <div className="sm:col-span-2">
+                        <div className="sm:col-span-3">
                           <label className="block text-[10px] text-zinc-400 mb-1">
                             Category
                           </label>
@@ -1160,9 +1156,6 @@ export const ChecklistView: React.FC = () => {
 
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-xs font-mono-num font-semibold text-white">
-                                {formatTime12h(task.time)}
-                              </span>
                               <span
                                 className={`text-sm font-medium transition-colors ${
                                   task.status === 'completed'
@@ -1174,7 +1167,7 @@ export const ChecklistView: React.FC = () => {
                               >
                                 {task.title}
                               </span>
-                              <span className="text-[11px] font-mono-num px-2 py-0.5 rounded-md bg-white/[0.06] text-zinc-300">
+                              <span className="text-[11px] font-mono-num px-2 py-0.5 rounded-md bg-white/[0.08] text-zinc-200">
                                 {formatDuration(task.durationMinutes)}
                               </span>
                               <span className="text-[11px] px-2 py-0.5 rounded-md border border-white/[0.08] text-zinc-400">

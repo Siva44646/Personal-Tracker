@@ -211,8 +211,11 @@ export function computeSequentialSchedule(
   const { startDate, targetDays } = state.settings;
   const safeTarget = Math.max(1, Math.floor(targetDays));
 
-  // First incomplete day is the current unlocked learning day
-  let currentLearningDay = safeTarget;
+  // Today's calendar day inside [startDate, startDate + safeTarget - 1], or first incomplete
+  const rawElapsed = diffDays(startDate, todayStr) + 1;
+  const todayCalendarSlotDay = Math.max(0, Math.min(safeTarget, rawElapsed));
+
+  let firstIncompleteDay = safeTarget;
   let allDaysCompleted = true;
   let completedDaysCount = 0;
 
@@ -220,99 +223,67 @@ export function computeSequentialSchedule(
     if (state.dayProgress[d]?.completed) {
       completedDaysCount += 1;
     } else if (allDaysCompleted) {
-      currentLearningDay = d;
+      firstIncompleteDay = d;
       allDaysCompleted = false;
     }
   }
+
+  const currentLearningDay =
+    rawElapsed >= 1 && rawElapsed <= safeTarget
+      ? todayCalendarSlotDay
+      : firstIncompleteDay;
 
   const daySchedules: Record<number, SequentialDaySchedule> = {};
   const missedCalendarDates: Array<{ date: string; dayNumber: number; topic: string }> =
     [];
 
-  let prevAnchorDate: string = startDate;
-
+  // Each day maps independently 1:1 to its own calendar date (no sequential shift/linking)
   for (let d = 1; d <= safeTarget; d += 1) {
     const prog = state.dayProgress[d];
     const isCompleted = Boolean(prog?.completed);
-    const plannedDate: string = d === 1 ? startDate : addDays(prevAnchorDate, 1);
+    const plannedDate: string = addDays(startDate, d - 1);
     const roadmapDay = state.roadmapDays.find((r) => r.dayNumber === d);
     const topicTitle = roadmapDay?.mainTopic ?? `Day ${d}`;
 
     if (isCompleted) {
       const completedOnDate: string = prog?.completedOnDate || plannedDate;
-      const missedDates: string[] = [];
-      if (completedOnDate > plannedDate) {
-        let cursor = plannedDate;
-        while (cursor < completedOnDate && cursor < todayStr) {
-          missedDates.push(cursor);
-          missedCalendarDates.push({
-            date: cursor,
-            dayNumber: d,
-            topic: topicTitle,
-          });
-          cursor = addDays(cursor, 1);
-        }
-      }
       daySchedules[d] = {
         dayNumber: d,
         plannedDate,
-        activeDate: completedOnDate,
+        activeDate: plannedDate,
         completed: true,
         completedOnDate,
-        isCurrent: false,
+        isCurrent: d === currentLearningDay,
         isLocked: false,
-        missedDates,
+        missedDates: [],
       };
-      prevAnchorDate = completedOnDate;
-    } else if (d === currentLearningDay) {
-      const activeDate = todayStr >= plannedDate ? todayStr : plannedDate;
-      const missedDates: string[] = [];
-      if (todayStr > plannedDate) {
-        let cursor = plannedDate;
-        while (cursor < todayStr) {
-          missedDates.push(cursor);
-          missedCalendarDates.push({
-            date: cursor,
-            dayNumber: d,
-            topic: topicTitle,
-          });
-          cursor = addDays(cursor, 1);
-        }
-      }
-      daySchedules[d] = {
-        dayNumber: d,
-        plannedDate,
-        activeDate,
-        completed: false,
-        isCurrent: true,
-        isLocked: false,
-        missedDates,
-      };
-      prevAnchorDate = activeDate;
     } else {
+      const isPastUncompleted = plannedDate < todayStr;
+      const missedDates = isPastUncompleted ? [plannedDate] : [];
+      if (isPastUncompleted) {
+        missedCalendarDates.push({
+          date: plannedDate,
+          dayNumber: d,
+          topic: topicTitle,
+        });
+      }
       daySchedules[d] = {
         dayNumber: d,
         plannedDate,
         activeDate: plannedDate,
         completed: false,
-        isCurrent: false,
+        isCurrent: d === currentLearningDay,
         isLocked: false,
-        missedDates: [],
+        missedDates,
       };
-      prevAnchorDate = plannedDate;
     }
   }
 
-  const projectedEndDate = prevAnchorDate ?? addDays(startDate, safeTarget - 1);
+  const projectedEndDate = addDays(startDate, safeTarget - 1);
   const calendarDates: string[] = [];
-  let cursor = startDate;
-  while (cursor <= projectedEndDate) {
-    calendarDates.push(cursor);
-    cursor = addDays(cursor, 1);
+  for (let d = 1; d <= safeTarget; d += 1) {
+    calendarDates.push(addDays(startDate, d - 1));
   }
-
-  const rawElapsed = diffDays(startDate, todayStr) + 1;
-  const todayCalendarSlotDay = Math.max(0, Math.min(safeTarget, rawElapsed));
 
   return {
     currentLearningDay,
@@ -331,8 +302,11 @@ export function resolveDateToLearningDay(
   dateStr: string,
   todayStr: string
 ): ResolvedDateSlot {
-  const { startDate } = state.settings;
-  if (dateStr < startDate) {
+  const { startDate, targetDays } = state.settings;
+  const safeTarget = Math.max(1, Math.floor(targetDays));
+  const rawDay = diffDays(startDate, dateStr) + 1;
+
+  if (rawDay < 1) {
     return {
       date: dateStr,
       dayNumber: null,
@@ -343,101 +317,47 @@ export function resolveDateToLearningDay(
     };
   }
 
-  const schedule = computeSequentialSchedule(state, todayStr);
-  const entries = Object.values(schedule.daySchedules);
-
-  // 1. Did a day actually complete on this exact date? (Prefer latest if multiple on same day)
-  const completedTodayMatches = entries.filter(
-    (s) => s.completed && s.completedOnDate === dateStr
-  );
-  if (completedTodayMatches.length > 0) {
-    const match = completedTodayMatches[completedTodayMatches.length - 1];
-    const roadmapDay =
-      state.roadmapDays.find((d) => d.dayNumber === match.dayNumber) ?? null;
+  if (rawDay > safeTarget) {
     return {
       date: dateStr,
-      dayNumber: match.dayNumber,
+      dayNumber: null,
+      roadmapDay: null,
+      status: 'after-end',
+      plannedDate: null,
+      isLocked: false,
+    };
+  }
+
+  const dayNumber = rawDay;
+  const roadmapDay =
+    state.roadmapDays.find((d) => d.dayNumber === dayNumber) ?? null;
+  const prog = state.dayProgress[dayNumber];
+
+  if (prog?.completed) {
+    return {
+      date: dateStr,
+      dayNumber,
       roadmapDay,
       status: 'completed',
-      plannedDate: match.plannedDate,
-      completedOnDate: match.completedOnDate,
+      plannedDate: dateStr,
+      completedOnDate: prog.completedOnDate || dateStr,
       isLocked: false,
     };
   }
 
-  // 2. Was this date a missed planned date for an earlier completed day?
-  const missedHistorical = entries.find(
-    (s) => s.completed && s.missedDates.includes(dateStr)
-  );
-  if (missedHistorical) {
-    const roadmapDay =
-      state.roadmapDays.find((d) => d.dayNumber === missedHistorical.dayNumber) ??
-      null;
-    return {
-      date: dateStr,
-      dayNumber: missedHistorical.dayNumber,
-      roadmapDay,
-      status: 'missed-on-date',
-      plannedDate: missedHistorical.plannedDate,
-      completedOnDate: missedHistorical.completedOnDate,
-      isLocked: false,
-    };
-  }
-
-  // 3. Does this date map to the current active learning day?
-  const currentSched = schedule.daySchedules[schedule.currentLearningDay];
-  if (currentSched && !currentSched.completed) {
-    if (
-      dateStr >= currentSched.plannedDate &&
-      dateStr <= currentSched.activeDate
-    ) {
-      const roadmapDay =
-        state.roadmapDays.find((d) => d.dayNumber === currentSched.dayNumber) ??
-        null;
-      const isPast = dateStr < todayStr;
-      const status: DateSlotStatus = isPast
-        ? 'missed-pending'
-        : dateStr === todayStr
-        ? 'active-today'
-        : 'unlocked-upcoming';
-
-      return {
-        date: dateStr,
-        dayNumber: currentSched.dayNumber,
-        roadmapDay,
-        status,
-        plannedDate: currentSched.plannedDate,
-        isLocked: false,
-      };
-    }
-  }
-
-  // 4. Future unlocked learning days
-  const futureMatch = entries.find(
-    (s) =>
-      !s.completed &&
-      s.dayNumber !== schedule.currentLearningDay &&
-      s.plannedDate === dateStr
-  );
-  if (futureMatch) {
-    const roadmapDay =
-      state.roadmapDays.find((d) => d.dayNumber === futureMatch.dayNumber) ?? null;
-    return {
-      date: dateStr,
-      dayNumber: futureMatch.dayNumber,
-      roadmapDay,
-      status: 'unlocked-upcoming',
-      plannedDate: futureMatch.plannedDate,
-      isLocked: false,
-    };
-  }
+  const status: DateSlotStatus =
+    dateStr < todayStr
+      ? 'missed-pending'
+      : dateStr === todayStr
+      ? 'active-today'
+      : 'unlocked-upcoming';
 
   return {
     date: dateStr,
-    dayNumber: null,
-    roadmapDay: null,
-    status: 'after-end',
-    plannedDate: null,
+    dayNumber,
+    roadmapDay,
+    status,
+    plannedDate: dateStr,
     isLocked: false,
   };
 }
@@ -732,19 +652,14 @@ export function getCombinedDayProgress(
   const completionPercent =
     resolved.status === 'completed'
       ? 100
-      : resolved.status === 'missed-on-date'
-      ? 0
       : totalTasks > 0
       ? Math.round((completedTasks / totalTasks) * 100)
       : 0;
 
-  const studyMinutes =
-    resolved.status === 'missed-on-date' || resolved.status === 'locked-future'
-      ? scheduleStats.focusedStudyMinutes
-      : Math.max(
-          scheduleStats.focusedStudyMinutes,
-          curriculumStats.curriculumMinutes + habitStats.habitStudyMinutes
-        );
+  const studyMinutes = Math.max(
+    scheduleStats.focusedStudyMinutes,
+    curriculumStats.curriculumMinutes + habitStats.habitStudyMinutes
+  );
 
   return {
     date,
