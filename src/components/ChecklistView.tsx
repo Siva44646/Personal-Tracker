@@ -817,11 +817,12 @@ export const ChecklistView: React.FC = () => {
             </div>
 
             <div className="space-y-3">
-              {HABIT_DEFINITIONS.map((def) => {
+              {HABIT_DEFINITIONS.filter(
+                (def) =>
+                  def.startsAtDay === undefined ||
+                  (dayNumber !== null && dayNumber >= def.startsAtDay)
+              ).map((def) => {
                 const entry = habitLog.habits[def.key];
-                const isPreStartSql =
-                  def.startsAtDay !== undefined &&
-                  (dayNumber ?? 0) < def.startsAtDay;
 
                 return (
                   <div
@@ -861,11 +862,6 @@ export const ChecklistView: React.FC = () => {
                         </div>
                       </button>
 
-                      {isPreStartSql && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-md bg-white/[0.06] text-zinc-400 shrink-0">
-                          From Day {def.startsAtDay}
-                        </span>
-                      )}
                       {def.weeklyTarget && (
                         <span className="text-[10px] font-mono-num px-2 py-0.5 rounded-md bg-white/[0.06] text-zinc-300 shrink-0">
                           {combined.habitStats.javaWeekCount}/{def.weeklyTarget} wk

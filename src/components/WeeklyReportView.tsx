@@ -15,6 +15,7 @@ import React, { useMemo, useState } from 'react';
 import { useTracker } from '../context/TrackerContext';
 import {
   addDays,
+  diffDays,
   formatShortDate,
   formatWeekdayShort,
   getJourneyDayInfo,
@@ -50,6 +51,9 @@ export const WeeklyReportView: React.FC = () => {
     () => generateWeeklyReport(state, weekStart, todayStr),
     [state, weekStart, todayStr]
   );
+
+  const showSqlInWeek =
+    diffDays(state.settings.startDate, report.weekEnd) + 1 >= 16;
 
   return (
     <div className="space-y-6">
@@ -265,19 +269,25 @@ export const WeeklyReportView: React.FC = () => {
         <h2 className="text-base font-semibold text-white mb-4">
           Weekly Parallel Habits Consistency
         </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
+        <div
+          className={`grid grid-cols-1 ${
+            showSqlInWeek ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+          } gap-3 mb-6`}
+        >
           <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
             <p className="text-[11px] text-zinc-400">AI Automation / n8n (90m)</p>
             <p className="mt-1 text-lg font-bold font-mono-num text-white">
               {report.n8nDaysInWeek} / 7 days
             </p>
           </div>
-          <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
-            <p className="text-[11px] text-zinc-400">SQL (3 queries from D16)</p>
-            <p className="mt-1 text-lg font-bold font-mono-num text-white">
-              {report.sqlDaysInWeek} / 7 days
-            </p>
-          </div>
+          {showSqlInWeek && (
+            <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
+              <p className="text-[11px] text-zinc-400">SQL (3 queries from D16)</p>
+              <p className="mt-1 text-lg font-bold font-mono-num text-white">
+                {report.sqlDaysInWeek} / 7 days
+              </p>
+            </div>
+          )}
           <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
             <p className="text-[11px] text-zinc-400">Java Revision (2x/week)</p>
             <p className="mt-1 text-lg font-bold font-mono-num text-white">

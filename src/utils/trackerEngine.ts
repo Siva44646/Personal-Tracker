@@ -433,6 +433,7 @@ export function getHabitStatsForDate(
   let totalCompletedAny = 0;
   let habitStudyMinutes = 0;
   for (const def of HABIT_DEFINITIONS) {
+    if (def.startsAtDay && effectiveDay < def.startsAtDay) continue;
     const entry = log.habits[def.key];
     if (entry?.completed) {
       totalCompletedAny += 1;

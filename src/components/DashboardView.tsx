@@ -455,10 +455,12 @@ export const DashboardView: React.FC = () => {
           />
 
           <div className="space-y-2">
-            {HABIT_DEFINITIONS.map((def) => {
+            {HABIT_DEFINITIONS.filter(
+              (def) =>
+                def.startsAtDay === undefined ||
+                (!journey.isBeforeStart && currentDayNum >= def.startsAtDay)
+            ).map((def) => {
               const entry = todayHabits.habits[def.key];
-              const isLockedByDay =
-                def.startsAtDay !== undefined && currentDayNum < def.startsAtDay;
 
               return (
                 <div
@@ -498,11 +500,7 @@ export const DashboardView: React.FC = () => {
                       </div>
                     </div>
 
-                    {isLockedByDay ? (
-                      <span className="text-[10px] px-2 py-0.5 rounded-md bg-white/[0.06] text-zinc-400 shrink-0">
-                        Starts Day {def.startsAtDay}
-                      </span>
-                    ) : def.weeklyTarget ? (
+                    {def.weeklyTarget ? (
                       <span className="text-[10px] font-mono-num px-2 py-0.5 rounded-md bg-white/[0.06] text-zinc-300 shrink-0">
                         {todayCombined.habitStats.javaWeekCount}/{def.weeklyTarget} wk
                       </span>
