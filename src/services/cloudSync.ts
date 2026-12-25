@@ -170,7 +170,6 @@ export function mergeStatesPreservingProgress(
     'aiAutomation',
     'english',
     'dsa',
-    'aptitude',
     'sql',
     'javaRevision',
     'jobSearch',

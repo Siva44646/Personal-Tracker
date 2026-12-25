@@ -65,14 +65,6 @@ export const HABIT_DEFINITIONS: HabitDefinition[] = [
     defaultCount: 1,
   },
   {
-    key: 'aptitude',
-    title: 'Aptitude',
-    targetSummary: '5–10 questions daily',
-    defaultMinutes: 25,
-    countLabel: 'Questions',
-    defaultCount: 5,
-  },
-  {
     key: 'sql',
     title: 'SQL Practice',
     targetSummary: '3 queries daily (from Day 16)',
@@ -105,7 +97,6 @@ export function createEmptyHabitLog(date: string): DailyHabitLog {
       aiAutomation: { completed: false, minutesSpent: 90, notes: '' },
       english: { completed: false, minutesSpent: 30, notes: '' },
       dsa: { completed: false, minutesSpent: 45, countValue: 0, notes: '' },
-      aptitude: { completed: false, minutesSpent: 25, countValue: 0, notes: '' },
       sql: { completed: false, minutesSpent: 25, countValue: 0, notes: '' },
       javaRevision: { completed: false, minutesSpent: 30, notes: '' },
       jobSearch: { completed: false, minutesSpent: 30, countValue: 0, notes: '' },

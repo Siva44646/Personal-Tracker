@@ -117,7 +117,6 @@ export type DailyHabitKey =
   | 'aiAutomation'
   | 'english'
   | 'dsa'
-  | 'aptitude'
   | 'sql'
   | 'javaRevision'
   | 'jobSearch';

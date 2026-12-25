@@ -265,17 +265,11 @@ export const WeeklyReportView: React.FC = () => {
         <h2 className="text-base font-semibold text-white mb-4">
           Weekly Parallel Habits Consistency
         </h2>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
           <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
             <p className="text-[11px] text-zinc-400">AI Automation / n8n (90m)</p>
             <p className="mt-1 text-lg font-bold font-mono-num text-white">
               {report.n8nDaysInWeek} / 7 days
-            </p>
-          </div>
-          <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
-            <p className="text-[11px] text-zinc-400">Aptitude (5–10 Qs)</p>
-            <p className="mt-1 text-lg font-bold font-mono-num text-white">
-              {report.aptitudeDaysInWeek} / 7 days
             </p>
           </div>
           <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">

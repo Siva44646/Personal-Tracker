@@ -183,12 +183,12 @@ describe('Daily Parallel Habits, Completion Gate & V1/V2 Migration', () => {
     const state = createInitialState();
     const day1Habits = getHabitStatsForDate(state, '2026-12-24', 1);
     expect(day1Habits.requiredKeys).not.toContain('sql');
-    expect(day1Habits.totalRequiredCount).toBe(5);
+    expect(day1Habits.totalRequiredCount).toBe(4);
 
     const day16Date = addDays('2026-12-24', 15);
     const day16Habits = getHabitStatsForDate(state, day16Date, 16);
     expect(day16Habits.requiredKeys).toContain('sql');
-    expect(day16Habits.totalRequiredCount).toBe(6);
+    expect(day16Habits.totalRequiredCount).toBe(5);
 
     const gateBefore = canCompleteLearningDay(state, 1, '2026-12-24');
     expect(gateBefore.canComplete).toBe(false);
@@ -203,7 +203,6 @@ describe('Daily Parallel Habits, Completion Gate & V1/V2 Migration', () => {
     hLog.habits.aiAutomation.completed = true;
     hLog.habits.english.completed = true;
     hLog.habits.dsa.completed = true;
-    hLog.habits.aptitude.completed = true;
     hLog.habits.jobSearch.completed = true;
     state.habitLogs['2026-12-24'] = hLog;
 

@@ -375,7 +375,6 @@ export function getOrCreateHabitLog(
       aiAutomation: { ...base.habits.aiAutomation, ...existing.habits?.aiAutomation },
       english: { ...base.habits.english, ...existing.habits?.english },
       dsa: { ...base.habits.dsa, ...existing.habits?.dsa },
-      aptitude: { ...base.habits.aptitude, ...existing.habits?.aptitude },
       sql: { ...base.habits.sql, ...existing.habits?.sql },
       javaRevision: { ...base.habits.javaRevision, ...existing.habits?.javaRevision },
       jobSearch: { ...base.habits.jobSearch, ...existing.habits?.jobSearch },
@@ -1052,7 +1051,6 @@ export interface WeeklyReportSummary {
   englishConsistencyPercent: number;
   englishCompletedDays: number;
   n8nDaysInWeek: number;
-  aptitudeDaysInWeek: number;
   sqlDaysInWeek: number;
   javaRevisionDaysInWeek: number;
   jobApplicationsInWeek: number;
@@ -1079,7 +1077,6 @@ export function generateWeeklyReport(
   let englishTotalItems = 0;
   let englishCompletedDays = 0;
   let n8nDaysInWeek = 0;
-  let aptitudeDaysInWeek = 0;
   let sqlDaysInWeek = 0;
   let javaRevisionDaysInWeek = 0;
 
@@ -1108,7 +1105,6 @@ export function generateWeeklyReport(
 
     const habitLog = getOrCreateHabitLog(state, date);
     if (habitLog.habits.aiAutomation.completed) n8nDaysInWeek += 1;
-    if (habitLog.habits.aptitude.completed) aptitudeDaysInWeek += 1;
     if (habitLog.habits.sql.completed) sqlDaysInWeek += 1;
     if (habitLog.habits.javaRevision.completed) javaRevisionDaysInWeek += 1;
 
@@ -1243,7 +1239,6 @@ export function generateWeeklyReport(
     englishConsistencyPercent,
     englishCompletedDays,
     n8nDaysInWeek,
-    aptitudeDaysInWeek,
     sqlDaysInWeek,
     javaRevisionDaysInWeek,
     jobApplicationsInWeek,
