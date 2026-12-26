@@ -237,9 +237,14 @@ export const ChecklistView: React.FC = () => {
           )}`,
           cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
         };
+      case 'partial-done':
+        return {
+          text: `50%+ Done · Scheduled ${formatShortDate(selectedDate)}`,
+          cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+        };
       case 'missed-pending':
         return {
-          text: `Missed / Pending from ${formatShortDate(selectedDate)}`,
+          text: `Missed (<50% done) · ${formatShortDate(selectedDate)}`,
           cls: 'bg-rose-500/20 text-rose-300 border-rose-500/30',
         };
       case 'active-today':

@@ -145,6 +145,30 @@ describe('Independent 1:1 Daily Progression (No Day-to-Day Locking or Shifting)'
     expect(dec30Slot.dayNumber).toBe(7);
     expect(dec30Slot.status).toBe('active-today');
   });
+
+  it('marks a past day as missed only when less than 50% of its tasks are done', () => {
+    const state = createInitialState();
+    const todayDec26 = '2026-12-26';
+
+    // Day 1 (Dec 24): 0% done -> Missed (<50%)
+    // Day 2 (Dec 25): check all subtopics + practical task (>= 50% of Day 2 tasks) -> NOT missed
+    const d2Prog = getOrCreateLearningDayProgress(state, 2);
+    state.dayProgress[2] = {
+      ...d2Prog,
+      subtopicsCompleted: d2Prog.subtopicsCompleted.map(() => true),
+      practicalCompleted: true,
+      completed: false,
+    };
+
+    const sched = computeSequentialSchedule(state, todayDec26);
+    expect(sched.missedCalendarDates.map((m) => m.dayNumber)).toEqual([1]);
+
+    const dec24Slot = resolveDateToLearningDay(state, '2026-12-24', todayDec26);
+    expect(dec24Slot.status).toBe('missed-pending');
+
+    const dec25Slot = resolveDateToLearningDay(state, '2026-12-25', todayDec26);
+    expect(dec25Slot.status).toBe('partial-done');
+  });
 });
 
 describe('Daily Parallel Habits, Completion Gate & V1/V2 Migration', () => {

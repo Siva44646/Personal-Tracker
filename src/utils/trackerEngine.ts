@@ -146,6 +146,7 @@ export interface SequentialDaySchedule {
 export type DateSlotStatus =
   | 'before-start'
   | 'completed'
+  | 'partial-done'
   | 'missed-on-date'
   | 'missed-pending'
   | 'active-today'
@@ -258,9 +259,10 @@ export function computeSequentialSchedule(
         missedDates: [],
       };
     } else {
-      const isPastUncompleted = plannedDate < todayStr;
-      const missedDates = isPastUncompleted ? [plannedDate] : [];
-      if (isPastUncompleted) {
+      const completionPercent = getDayTaskCompletionPercent(state, d, plannedDate);
+      const isMissedUnderHalf = plannedDate < todayStr && completionPercent < 50;
+      const missedDates = isMissedUnderHalf ? [plannedDate] : [];
+      if (isMissedUnderHalf) {
         missedCalendarDates.push({
           date: plannedDate,
           dayNumber: d,
@@ -345,9 +347,12 @@ export function resolveDateToLearningDay(
     };
   }
 
+  const completionPercent = getDayTaskCompletionPercent(state, dayNumber, dateStr);
   const status: DateSlotStatus =
     dateStr < todayStr
-      ? 'missed-pending'
+      ? completionPercent < 50
+        ? 'missed-pending'
+        : 'partial-done'
       : dateStr === todayStr
       ? 'active-today'
       : 'unlocked-upcoming';
@@ -360,6 +365,26 @@ export function resolveDateToLearningDay(
     plannedDate: dateStr,
     isLocked: false,
   };
+}
+
+export function getDayTaskCompletionPercent(
+  state: AppState,
+  dayNumber: number,
+  dateStr: string
+): number {
+  const roadmapDay =
+    state.roadmapDays.find((d) => d.dayNumber === dayNumber) ?? null;
+  const dayProg = getOrCreateLearningDayProgress(state, dayNumber);
+  if (dayProg.completed) return 100;
+
+  const curriculumStats = getLearningDayStats(roadmapDay, dayProg);
+  const habitStats = getHabitStatsForDate(state, dateStr, dayNumber);
+  const totalTasks =
+    curriculumStats.totalLearningTasks + habitStats.totalRequiredCount;
+  const completedTasks =
+    curriculumStats.completedLearningTasks + habitStats.completedRequiredCount;
+
+  return totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 }
 
 export function getOrCreateHabitLog(

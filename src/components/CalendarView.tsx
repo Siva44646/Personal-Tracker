@@ -19,6 +19,7 @@ import { Card, StatCard } from './ui/Cards';
 type StatusFilter =
   | 'All'
   | 'Completed'
+  | 'Partial'
   | 'Missed'
   | 'Active'
   | 'Upcoming';
@@ -47,6 +48,8 @@ export const CalendarView: React.FC = () => {
       let statusLabel: Exclude<StatusFilter, 'All'>;
       if (resolved.status === 'completed') {
         statusLabel = 'Completed';
+      } else if (resolved.status === 'partial-done') {
+        statusLabel = 'Partial';
       } else if (
         resolved.status === 'missed-on-date' ||
         resolved.status === 'missed-pending'
@@ -118,9 +121,9 @@ export const CalendarView: React.FC = () => {
           accentClass="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
         />
         <StatCard
-          label="Past Pending Days"
+          label="Missed Days (<50%)"
           value={schedule.missedCalendarDates.length}
-          subtext="Independent — never blocks today"
+          subtext="Past days with less than 50% done"
           icon={<AlertTriangle className="w-5 h-5" />}
           accentClass={
             schedule.missedCalendarDates.length > 0
@@ -161,7 +164,8 @@ export const CalendarView: React.FC = () => {
           >
             <option value="All">All Statuses</option>
             <option value="Completed">Completed</option>
-            <option value="Missed">Missed / Pending</option>
+            <option value="Partial">50%+ Done</option>
+            <option value="Missed">Missed (&lt;50%)</option>
             <option value="Active">Active Today</option>
             <option value="Upcoming">Upcoming (Unlocked)</option>
           </select>
@@ -178,7 +182,7 @@ export const CalendarView: React.FC = () => {
           const isToday = item.dateStr === todayStr;
           const borderStyle = isToday
             ? 'border-white/50 ring-1 ring-white/30 bg-white/[0.05]'
-            : item.statusLabel === 'Completed'
+            : item.statusLabel === 'Completed' || item.statusLabel === 'Partial'
             ? 'border-emerald-500/35 bg-emerald-500/[0.04]'
             : item.statusLabel === 'Missed'
             ? 'border-rose-500/35 bg-rose-500/[0.04]'
@@ -188,11 +192,11 @@ export const CalendarView: React.FC = () => {
             <Card
               key={item.dateStr}
               interactive
-              className={`p-4 flex flex-col justify-between gap-3 ${borderStyle}`}
+              className={`min-w-0 overflow-hidden p-4 flex flex-col justify-between gap-3 ${borderStyle}`}
             >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
+              <div className="min-w-0">
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <span className="text-xs font-mono-num font-bold px-2 py-0.5 rounded-md bg-white text-black">
                       Day {item.resolved.dayNumber}
                     </span>
@@ -201,8 +205,8 @@ export const CalendarView: React.FC = () => {
                     </span>
                   </div>
                   <span
-                    className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                      item.statusLabel === 'Completed'
+                    className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full truncate max-w-[55%] ${
+                      item.statusLabel === 'Completed' || item.statusLabel === 'Partial'
                         ? 'bg-emerald-500/15 text-emerald-300'
                         : item.statusLabel === 'Missed'
                         ? 'bg-rose-500/15 text-rose-300'
@@ -211,13 +215,15 @@ export const CalendarView: React.FC = () => {
                         : 'bg-white/[0.1] text-white'
                     }`}
                   >
-                    <span>
+                    <span className="truncate">
                       {isToday && item.statusLabel === 'Active'
                         ? 'Active Today'
+                        : item.statusLabel === 'Partial'
+                        ? '50%+ Done'
                         : item.resolved.status === 'missed-on-date'
                         ? 'Missed (Done Later)'
                         : item.resolved.status === 'missed-pending'
-                        ? 'Missed · Pending'
+                        ? 'Missed'
                         : item.statusLabel === 'Upcoming'
                         ? 'Unlocked'
                         : item.statusLabel}
@@ -228,22 +234,27 @@ export const CalendarView: React.FC = () => {
                 <p className="mt-2.5 text-[11px] text-zinc-400 truncate">
                   {item.phase?.name}: {item.phase?.title}
                 </p>
-                <h3 className="mt-0.5 text-sm font-semibold text-white line-clamp-2">
+                <h3 className="mt-0.5 text-sm font-semibold text-white line-clamp-2 break-words">
                   {item.resolved.roadmapDay?.mainTopic ?? 'Roadmap Day'}
                 </h3>
 
                 {item.resolved.status === 'missed-on-date' &&
                   item.resolved.completedOnDate && (
-                    <p className="mt-1.5 text-[11px] text-amber-300">
+                    <p className="mt-1.5 text-[11px] text-amber-300 truncate">
                       Completed on {formatShortDate(item.resolved.completedOnDate)}
                     </p>
                   )}
 
                 {item.resolved.roadmapDay?.milestone && (
-                  <p className="mt-2 inline-flex items-center gap-1 text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/25 px-2 py-0.5 rounded-md">
+                  <div
+                    title={item.resolved.roadmapDay.milestone}
+                    className="mt-2 flex w-full min-w-0 max-w-full items-center gap-1.5 overflow-hidden text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/25 px-2.5 py-1 rounded-md"
+                  >
                     <Flag className="w-3 h-3 shrink-0" />
-                    <span className="truncate">{item.resolved.roadmapDay.milestone}</span>
-                  </p>
+                    <span className="truncate min-w-0 flex-1">
+                      {item.resolved.roadmapDay.milestone}
+                    </span>
+                  </div>
                 )}
               </div>
 

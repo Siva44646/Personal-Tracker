@@ -263,8 +263,8 @@ export const DashboardView: React.FC = () => {
             value={overall.missedDaysCount}
             subtext={
               overall.missedDaysCount === 0
-                ? 'On schedule — zero missed dates'
-                : 'Click to inspect missed dates in Calendar'
+                ? 'On schedule — zero missed dates (<50%)'
+                : 'Past days under 50% · Click to inspect in Calendar'
             }
             icon={<AlertTriangle className="w-5 h-5" />}
             accentClass={
