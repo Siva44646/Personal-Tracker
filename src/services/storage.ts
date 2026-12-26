@@ -160,6 +160,42 @@ export function sanitizeAndMigrateState(raw: unknown): AppState {
         existingDayCurriculumLogs
       );
 
+  const rawTemplates =
+    !isV1Upgrade && Array.isArray(parsed.scheduleTemplates)
+      ? parsed.scheduleTemplates
+      : DEFAULT_SCHEDULE_TEMPLATES.map((item) => ({ ...item }));
+  const cleanedTemplates = rawTemplates.filter((t) => t.id !== 'tpl-java-rev');
+
+  const rawDailyLogs =
+    parsed.dailyLogs && typeof parsed.dailyLogs === 'object' ? parsed.dailyLogs : {};
+  const cleanedDailyLogs = Object.fromEntries(
+    Object.entries(rawDailyLogs).map(([d, log]) => [
+      d,
+      log && Array.isArray(log.tasks)
+        ? {
+            ...log,
+            tasks: log.tasks.filter(
+              (task) =>
+                !(
+                  task.id === 'tpl-java-rev' ||
+                  task.id.startsWith('tpl-java-rev') ||
+                  (task.category === 'Java Revision' && task.status === 'pending')
+                )
+            ),
+          }
+        : log,
+    ])
+  );
+
+  const rawSubjects = isV1Upgrade
+    ? mergeSubjectsForV2(existingSubjects)
+    : existingSubjects.length > 0
+    ? existingSubjects
+    : fallback.subjects;
+  const cleanedSubjects = rawSubjects.filter(
+    (s) => !(s.id === 'java' && s.name === 'Java Revision (Secondary)')
+  );
+
   return {
     version: 3,
     settings: {
@@ -179,10 +215,7 @@ export function sanitizeAndMigrateState(raw: unknown): AppState {
         ? parsed.settings.dailyPriorities
         : fallback.settings.dailyPriorities,
     },
-    scheduleTemplates:
-      !isV1Upgrade && Array.isArray(parsed.scheduleTemplates)
-        ? parsed.scheduleTemplates
-        : DEFAULT_SCHEDULE_TEMPLATES.map((item) => ({ ...item })),
+    scheduleTemplates: cleanedTemplates,
     englishTemplate:
       !isV1Upgrade && Array.isArray(parsed.englishTemplate)
         ? parsed.englishTemplate
@@ -210,13 +243,8 @@ export function sanitizeAndMigrateState(raw: unknown): AppState {
             tasks: p.tasks.map((t) => ({ ...t })),
             safetyRules: p.safetyRules ? [...p.safetyRules] : undefined,
           })),
-    dailyLogs:
-      parsed.dailyLogs && typeof parsed.dailyLogs === 'object' ? parsed.dailyLogs : {},
-    subjects: isV1Upgrade
-      ? mergeSubjectsForV2(existingSubjects)
-      : existingSubjects.length > 0
-      ? existingSubjects
-      : fallback.subjects,
+    dailyLogs: cleanedDailyLogs,
+    subjects: cleanedSubjects,
     dsaProblems: Array.isArray(parsed.dsaProblems) ? parsed.dsaProblems : [],
     englishLogs:
       parsed.englishLogs && typeof parsed.englishLogs === 'object' ? parsed.englishLogs : {},

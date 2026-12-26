@@ -499,12 +499,6 @@ export const DashboardView: React.FC = () => {
                         </p>
                       </div>
                     </div>
-
-                    {def.weeklyTarget ? (
-                      <span className="text-[10px] font-mono-num px-2 py-0.5 rounded-md bg-white/[0.06] text-zinc-300 shrink-0">
-                        {todayCombined.habitStats.javaWeekCount}/{def.weeklyTarget} wk
-                      </span>
-                    ) : null}
                   </button>
                 </div>
               );

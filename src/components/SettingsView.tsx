@@ -29,7 +29,6 @@ const CATEGORIES: TaskCategory[] = [
   'Projects',
   'English',
   'Aptitude',
-  'Java Revision',
   'Job Applications',
   'Fitness',
   'Routine',

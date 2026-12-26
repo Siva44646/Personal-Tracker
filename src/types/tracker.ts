@@ -118,7 +118,6 @@ export type DailyHabitKey =
   | 'english'
   | 'dsa'
   | 'sql'
-  | 'javaRevision'
   | 'jobSearch';
 
 export interface DailyHabitEntry {

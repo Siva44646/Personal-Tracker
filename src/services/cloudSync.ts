@@ -171,7 +171,6 @@ export function mergeStatesPreservingProgress(
     'english',
     'dsa',
     'sql',
-    'javaRevision',
     'jobSearch',
   ];
   for (const [dateStr, lLog] of Object.entries(local.habitLogs)) {

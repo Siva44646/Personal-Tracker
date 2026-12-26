@@ -401,24 +401,9 @@ export function getOrCreateHabitLog(
       english: { ...base.habits.english, ...existing.habits?.english },
       dsa: { ...base.habits.dsa, ...existing.habits?.dsa },
       sql: { ...base.habits.sql, ...existing.habits?.sql },
-      javaRevision: { ...base.habits.javaRevision, ...existing.habits?.javaRevision },
       jobSearch: { ...base.habits.jobSearch, ...existing.habits?.jobSearch },
     },
   };
-}
-
-export function getJavaRevisionWeekCount(
-  state: AppState,
-  referenceDate: string
-): number {
-  let count = 0;
-  for (let i = 0; i < 7; i += 1) {
-    const d = addDays(referenceDate, -i);
-    if (state.habitLogs[d]?.habits?.javaRevision?.completed) {
-      count += 1;
-    }
-  }
-  return count;
 }
 
 export interface HabitDayStats {
@@ -429,7 +414,6 @@ export interface HabitDayStats {
   completionPercent: number;
   allRequiredDone: boolean;
   habitStudyMinutes: number;
-  javaWeekCount: number;
 }
 
 export function getHabitStatsForDate(
@@ -480,7 +464,6 @@ export function getHabitStatsForDate(
     completionPercent,
     allRequiredDone: completedRequiredCount === totalRequiredCount,
     habitStudyMinutes,
-    javaWeekCount: getJavaRevisionWeekCount(state, date),
   };
 }
 
@@ -1078,7 +1061,6 @@ export interface WeeklyReportSummary {
   englishCompletedDays: number;
   n8nDaysInWeek: number;
   sqlDaysInWeek: number;
-  javaRevisionDaysInWeek: number;
   jobApplicationsInWeek: number;
   subjectProgress: SubjectProgressItem[];
   strongestArea: { label: string; score: number; detail: string };
@@ -1104,7 +1086,6 @@ export function generateWeeklyReport(
   let englishCompletedDays = 0;
   let n8nDaysInWeek = 0;
   let sqlDaysInWeek = 0;
-  let javaRevisionDaysInWeek = 0;
 
   const dailyPoints: WeeklyDayPoint[] = [];
 
@@ -1132,7 +1113,6 @@ export function generateWeeklyReport(
     const habitLog = getOrCreateHabitLog(state, date);
     if (habitLog.habits.aiAutomation.completed) n8nDaysInWeek += 1;
     if (habitLog.habits.sql.completed) sqlDaysInWeek += 1;
-    if (habitLog.habits.javaRevision.completed) javaRevisionDaysInWeek += 1;
 
     const eng = state.englishLogs[date];
     const tplCount = state.englishTemplate.length || 3;
@@ -1239,11 +1219,6 @@ export function generateWeeklyReport(
       'Apply to 3–5 targeted AI Application / Python AI roles daily and track follow-ups.'
     );
   }
-  if (javaRevisionDaysInWeek < 2) {
-    suggestedPriorities.push(
-      'Schedule 2 short 30-minute Java revision sessions next week to keep Java knowledge sharp.'
-    );
-  }
 
   const subjectProgress = calculateSubjectProgress(state.subjects);
   if (suggestedPriorities.length === 0) {
@@ -1266,7 +1241,6 @@ export function generateWeeklyReport(
     englishCompletedDays,
     n8nDaysInWeek,
     sqlDaysInWeek,
-    javaRevisionDaysInWeek,
     jobApplicationsInWeek,
     subjectProgress,
     strongestArea,

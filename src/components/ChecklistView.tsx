@@ -48,7 +48,6 @@ const CATEGORIES: TaskCategory[] = [
   'Projects',
   'English',
   'Aptitude',
-  'Java Revision',
   'Job Applications',
   'Fitness',
   'Routine',
@@ -866,12 +865,6 @@ export const ChecklistView: React.FC = () => {
                           </p>
                         </div>
                       </button>
-
-                      {def.weeklyTarget && (
-                        <span className="text-[10px] font-mono-num px-2 py-0.5 rounded-md bg-white/[0.06] text-zinc-300 shrink-0">
-                          {combined.habitStats.javaWeekCount}/{def.weeklyTarget} wk
-                        </span>
-                      )}
                     </div>
 
                     <div className="grid grid-cols-2 gap-2 pl-6">
